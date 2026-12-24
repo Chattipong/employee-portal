@@ -56,15 +56,10 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists \
           --topic employee.profile.updated --partitions 3 --replication-factor 1
 
-  migrate-auth:
+  migrate-user:
     <<: *migrate
-    volumes: ["./services/auth-service/migrations:/migrations:ro"]
-    command: ["-path=/migrations", "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth_db?sslmode=disable", "up"]
-
-  migrate-employee:
-    <<: *migrate
-    volumes: ["./services/employee-service/migrations:/migrations:ro"]
-    command: ["-path=/migrations", "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/employee_db?sslmode=disable", "up"]
+    volumes: ["./services/user-service/migrations:/migrations:ro"]
+    command: ["-path=/migrations", "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/user_db?sslmode=disable", "up"]
 
   migrate-catalog:
     <<: *migrate
@@ -75,19 +70,6 @@ services:
     <<: *migrate
     volumes: ["./services/history-service/migrations:/migrations:ro"]
     command: ["-path=/migrations", "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/history_db?sslmode=disable", "up"]
-
-  auth-service:
-    build: ./services/auth-service
-    depends_on:
-      migrate-auth: {condition: service_completed_successfully}
-    environment:
-      PORT: "8081"
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth_db?sslmode=disable
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_EXPIRES_MINUTES: ${JWT_EXPIRES_MINUTES:-60}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
-    ports:
-      - "${AUTH_PORT:-8081}:8081"
 
   catalog-service:
     build: ./services/catalog-service
@@ -101,25 +83,27 @@ services:
     ports:
       - "${CATALOG_PORT:-8083}:8083"
 
-  employee-service:
-    build: ./services/employee-service
+  user-service:
+    build: ./services/user-service
     depends_on:
-      migrate-employee: {condition: service_completed_successfully}
+      migrate-user: {condition: service_completed_successfully}
       kafka-init: {condition: service_completed_successfully}
     environment:
-      PORT: "8082"
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/employee_db?sslmode=disable
+      PORT: "8081"
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/user_db?sslmode=disable
       JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_MINUTES: ${JWT_EXPIRES_MINUTES:-15}
+      REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
       CATALOG_URL: ${CATALOG_URL:-http://catalog-service:8083}
       KAFKA_BROKERS: kafka:19092
       KAFKA_TOPIC: employee.profile.updated
       UPLOAD_DIR: /data/uploads
-      PUBLIC_BASE_URL: ${EMPLOYEE_PUBLIC_URL:-http://localhost:8082}
+      PUBLIC_BASE_URL: ${USER_PUBLIC_URL:-http://localhost:8081}
     volumes:
       - uploads:/data/uploads
     ports:
-      - "${EMPLOYEE_PORT:-8082}:8082"
+      - "${USER_PORT:-8081}:8081"
 
   history-service:
     build: ./services/history-service
@@ -143,8 +127,7 @@ services:
     image: postgres:16-alpine
     profiles: ["seed"]
     depends_on:
-      migrate-auth: {condition: service_completed_successfully}
-      migrate-employee: {condition: service_completed_successfully}
+      migrate-user: {condition: service_completed_successfully}
       migrate-catalog: {condition: service_completed_successfully}
     environment:
       PGUSER: ${POSTGRES_USER}
@@ -157,8 +140,7 @@ services:
       - |
         set -e
         psql -v ON_ERROR_STOP=1 -d catalog_db -f /seed/catalog.sql
-        psql -v ON_ERROR_STOP=1 -d employee_db -f /seed/employee.sql
-        psql -v ON_ERROR_STOP=1 -d auth_db -v seed_password="$$SEED_USER_PASSWORD" -f /seed/auth.sql
+        psql -v ON_ERROR_STOP=1 -d user_db -v seed_password="$$SEED_USER_PASSWORD" -f /seed/user.sql
         echo "Seed complete"
 
 volumes:

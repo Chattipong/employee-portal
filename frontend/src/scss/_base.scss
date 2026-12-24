@@ -1,0 +1,12 @@
+// Global element defaults. Anything Tailwind utilities cannot express lives in SCSS.
+html, body, #root { min-height: 100%; }
+
+body {
+  @apply bg-light-surface-container-low text-light-on-surface font-body antialiased;
+}
+
+// Keyboard focus ring for elements that do not style their own focus state.
+:focus-visible {
+  outline: 2px solid theme("colors.light-primary");
+  outline-offset: 2px;
+}

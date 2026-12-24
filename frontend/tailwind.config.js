@@ -1,0 +1,70 @@
+import forms from "@tailwindcss/forms";
+
+/** Design tokens exported from the Stitch design (Material-3 style roles). */
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        success: "#15803D", "on-success": "#FFFFFF", "success-container": "#DCFCE7", "on-success-container": "#14532D",
+        warning: "#B45309", "on-warning": "#FFFFFF", "warning-container": "#FEF3C7", "on-warning-container": "#78350F",
+        "light-primary": "#2A14B4", "light-on-primary": "#FFFFFF", "light-primary-container": "#4338CA", "light-on-primary-container": "#FFFFFF",
+        "light-secondary": "#5A5893", "light-on-secondary": "#FFFFFF", "light-secondary-container": "#E3DFFF", "light-on-secondary-container": "#16124C",
+        "light-tertiary": "#692400", "light-on-tertiary": "#FFFFFF", "light-tertiary-container": "#8F3400", "light-on-tertiary-container": "#FFFFFF",
+        "light-error": "#BA1A1A", "light-on-error": "#FFFFFF", "light-error-container": "#FFDAD6", "light-on-error-container": "#93000A",
+        "light-background": "#FCF8FF", "light-on-background": "#1B1B23", "light-surface": "#FCF8FF",
+        "light-surface-dim": "#DCD8E4", "light-surface-bright": "#FCF8FF",
+        "light-surface-container-lowest": "#FFFFFF", "light-surface-container-low": "#F6F2FE", "light-surface-container": "#F0ECF8",
+        "light-surface-container-high": "#EAE6F3", "light-surface-container-highest": "#E4E1ED",
+        "light-on-surface": "#1B1B23", "light-surface-variant": "#E4E0F3", "light-on-surface-variant": "#464554",
+        "light-outline": "#777586", "light-outline-variant": "#C7C4D7",
+        "light-inverse-surface": "#302F39", "light-inverse-on-surface": "#F3EFFB", "light-inverse-primary": "#C3C0FF",
+        "dark-primary": "#C3C0FF", "dark-on-primary": "#1F00A4", "dark-primary-container": "#4338CA", "dark-on-primary-container": "#FFFFFF",
+        "dark-secondary": "#C3C0FF", "dark-on-secondary": "#2C2961", "dark-secondary-container": "#42407A", "dark-on-secondary-container": "#E3DFFF",
+        "dark-tertiary": "#FFB597", "dark-on-tertiary": "#591D00", "dark-tertiary-container": "#8F3400", "dark-on-tertiary-container": "#FFFFFF",
+        "dark-error": "#FFB4AB", "dark-on-error": "#690005", "dark-error-container": "#93000A", "dark-on-error-container": "#FFDAD6",
+        "dark-background": "#13121B", "dark-on-background": "#E4E1ED", "dark-surface": "#13121B",
+        "dark-surface-dim": "#13121B", "dark-surface-bright": "#393842",
+        "dark-surface-container-lowest": "#0E0D15", "dark-surface-container-low": "#1B1B23", "dark-surface-container": "#1F1F27",
+        "dark-surface-container-high": "#2A2932", "dark-surface-container-highest": "#35343D",
+        "dark-on-surface": "#E4E1ED", "dark-surface-variant": "#464554", "dark-on-surface-variant": "#C7C4D7",
+        "dark-outline": "#918FA0", "dark-outline-variant": "#464554",
+        "dark-inverse-surface": "#E4E1ED", "dark-inverse-on-surface": "#302F39", "dark-inverse-primary": "#5148D7",
+      },
+      borderRadius: { sm: "4px", DEFAULT: "8px", md: "12px", lg: "16px", xl: "24px", full: "9999px" },
+      spacing: {
+        "gutter-xs": "4px", "gutter-sm": "8px", "gutter-md": "16px", "gutter-lg": "24px", "gutter-xl": "32px",
+        section: "40px", "page-margin": "24px",
+      },
+      fontFamily: {
+        display: ['"Alata"', "sans-serif"], headline: ['"Alata"', "sans-serif"],
+        title: ['"Instrument Sans"', "sans-serif"], body: ['"Instrument Sans"', "sans-serif"], label: ['"Instrument Sans"', "sans-serif"],
+        mono: ['"Spline Sans Mono"', "monospace"],
+      },
+      fontSize: {
+        "display-lg": ["36px", { lineHeight: "44px", letterSpacing: "-0.5px", fontWeight: "400" }],
+        "headline-lg": ["28px", { lineHeight: "36px", letterSpacing: "-0.25px", fontWeight: "400" }],
+        "headline-md": ["22px", { lineHeight: "28px", letterSpacing: "0px", fontWeight: "400" }],
+        "title-lg": ["18px", { lineHeight: "26px", letterSpacing: "0px", fontWeight: "600" }],
+        "title-md": ["16px", { lineHeight: "24px", letterSpacing: "0px", fontWeight: "600" }],
+        "title-sm": ["14px", { lineHeight: "20px", letterSpacing: "0px", fontWeight: "600" }],
+        "body-lg": ["16px", { lineHeight: "24px", letterSpacing: "0px", fontWeight: "400" }],
+        "body-md": ["14px", { lineHeight: "20px", letterSpacing: "0px", fontWeight: "400" }],
+        "body-sm": ["12px", { lineHeight: "16px", letterSpacing: "0.1px", fontWeight: "400" }],
+        "label-lg": ["14px", { lineHeight: "20px", letterSpacing: "0.1px", fontWeight: "500" }],
+        "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.2px", fontWeight: "500" }],
+        "label-sm": ["12px", { lineHeight: "14px", letterSpacing: "0.3px", fontWeight: "500" }],
+        "mono-sm": ["12px", { lineHeight: "16px", letterSpacing: "0.2px", fontWeight: "500" }],
+      },
+      transitionDuration: { "state-change": "120ms", "surface-enter": "200ms", "surface-exit": "150ms" },
+      transitionTimingFunction: {
+        "state-change": "ease-out",
+        "surface-enter": "cubic-bezier(0.2, 0, 0, 1)",
+        "surface-exit": "cubic-bezier(0.3, 0, 1, 1)",
+      },
+    },
+  },
+  plugins: [forms],
+};

@@ -1,0 +1,131 @@
+name: employee-portal
+
+x-migrate: &migrate
+  image: migrate/migrate:v4.17.1
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:3.7.0
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:19092,CONTROLLER://:9093,EXTERNAL://:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  migrate-auth:
+    <<: *migrate
+    volumes: ["./services/auth-service/migrations:/migrations:ro"]
+    command: ["-path=/migrations", "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth_db?sslmode=disable", "up"]
+
+  migrate-employee:
+    <<: *migrate
+    volumes: ["./services/employee-service/migrations:/migrations:ro"]
+    command: ["-path=/migrations", "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/employee_db?sslmode=disable", "up"]
+
+  migrate-catalog:
+    <<: *migrate
+    volumes: ["./services/catalog-service/migrations:/migrations:ro"]
+    command: ["-path=/migrations", "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/catalog_db?sslmode=disable", "up"]
+
+  migrate-history:
+    <<: *migrate
+    volumes: ["./services/history-service/migrations:/migrations:ro"]
+    command: ["-path=/migrations", "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/history_db?sslmode=disable", "up"]
+
+  auth-service:
+    build: ./services/auth-service
+    depends_on:
+      migrate-auth: {condition: service_completed_successfully}
+    environment:
+      PORT: "8081"
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth_db?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_MINUTES: ${JWT_EXPIRES_MINUTES:-60}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+    ports:
+      - "${AUTH_PORT:-8081}:8081"
+
+  catalog-service:
+    build: ./services/catalog-service
+    depends_on:
+      migrate-catalog: {condition: service_completed_successfully}
+    environment:
+      PORT: "8083"
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/catalog_db?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+    ports:
+      - "${CATALOG_PORT:-8083}:8083"
+
+  employee-service:
+    build: ./services/employee-service
+    depends_on:
+      migrate-employee: {condition: service_completed_successfully}
+    environment:
+      PORT: "8082"
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/employee_db?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+      CATALOG_URL: ${CATALOG_URL:-http://catalog-service:8083}
+      UPLOAD_DIR: /data/uploads
+      PUBLIC_BASE_URL: ${EMPLOYEE_PUBLIC_URL:-http://localhost:8082}
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "${EMPLOYEE_PORT:-8082}:8082"
+
+  # Dev-only demo data. Run with: docker compose --profile seed up seed
+  seed:
+    image: postgres:16-alpine
+    profiles: ["seed"]
+    depends_on:
+      migrate-auth: {condition: service_completed_successfully}
+      migrate-employee: {condition: service_completed_successfully}
+      migrate-catalog: {condition: service_completed_successfully}
+    environment:
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGHOST: postgres
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD}
+    volumes: ["./infrastructure/postgres/seed:/seed:ro"]
+    entrypoint: ["/bin/sh","-c"]
+    command:
+      - |
+        set -e
+        psql -v ON_ERROR_STOP=1 -d catalog_db -f /seed/catalog.sql
+        psql -v ON_ERROR_STOP=1 -d employee_db -f /seed/employee.sql
+        psql -v ON_ERROR_STOP=1 -d auth_db -v seed_password="$$SEED_USER_PASSWORD" -f /seed/auth.sql
+        echo "Seed complete"
+
+volumes:
+  pgdata:
+  uploads:

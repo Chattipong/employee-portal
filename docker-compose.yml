@@ -39,7 +39,22 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  kafka-init:
+    image: apache/kafka:3.7.0
+    depends_on:
+      kafka: {condition: service_healthy}
+    entrypoint: ["/bin/sh","-c"]
+    command:
+      - |
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists \
+          --topic employee.profile.updated --partitions 3 --replication-factor 1
 
   migrate-auth:
     <<: *migrate
@@ -90,18 +105,38 @@ services:
     build: ./services/employee-service
     depends_on:
       migrate-employee: {condition: service_completed_successfully}
+      kafka-init: {condition: service_completed_successfully}
     environment:
       PORT: "8082"
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/employee_db?sslmode=disable
       JWT_SECRET: ${JWT_SECRET}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
       CATALOG_URL: ${CATALOG_URL:-http://catalog-service:8083}
+      KAFKA_BROKERS: kafka:19092
+      KAFKA_TOPIC: employee.profile.updated
       UPLOAD_DIR: /data/uploads
       PUBLIC_BASE_URL: ${EMPLOYEE_PUBLIC_URL:-http://localhost:8082}
     volumes:
       - uploads:/data/uploads
     ports:
       - "${EMPLOYEE_PORT:-8082}:8082"
+
+  history-service:
+    build: ./services/history-service
+    depends_on:
+      migrate-history: {condition: service_completed_successfully}
+      kafka-init: {condition: service_completed_successfully}
+    environment:
+      PORT: "8084"
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/history_db?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173}
+      KAFKA_BROKERS: kafka:19092
+      KAFKA_TOPIC: employee.profile.updated
+      KAFKA_GROUP_ID: history-service
+      HISTORY_DEFAULT_DAYS: ${HISTORY_DEFAULT_DAYS:-7}
+    ports:
+      - "${HISTORY_PORT:-8084}:8084"
 
   # Dev-only demo data. Run with: docker compose --profile seed up seed
   seed:

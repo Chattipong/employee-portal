@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/employee-portal/employee-service/internal/delivery/rest"
+	"github.com/employee-portal/employee-service/internal/delivery/worker"
 	"github.com/employee-portal/employee-service/internal/infrastructure/catalog"
 	"github.com/employee-portal/employee-service/internal/infrastructure/config"
+	"github.com/employee-portal/employee-service/internal/infrastructure/kafka"
 	"github.com/employee-portal/employee-service/internal/infrastructure/postgres"
 	"github.com/employee-portal/employee-service/internal/infrastructure/security"
 	"github.com/employee-portal/employee-service/internal/infrastructure/storage"
@@ -72,6 +74,16 @@ func run() error {
 	// delivery
 	h := rest.NewProfileHandler(get, update, skills, photo,
 		func(key string) string { return cfg.PublicBaseURL + "/files/" + key })
+	if cfg.KafkaBrokers != "" {
+		pub := kafka.NewPublisher(cfg.KafkaBrokers, cfg.KafkaTopic)
+		defer pub.Close()
+		outbox := usecase.NewPublishOutboxUseCase(postgres.NewOutboxRepository(pool), pub, cfg.OutboxBatch)
+		go worker.RunOutbox(ctx, outbox, cfg.OutboxInterval)
+		slog.Info("outbox publisher started", "topic", cfg.KafkaTopic)
+	} else {
+		slog.Warn("KAFKA_BROKERS not set: outbox events are stored but not published")
+	}
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           rest.NewRouter(h, verify, cfg.AllowedOrigins, photos.Root()),

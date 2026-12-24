@@ -84,13 +84,13 @@ func TestUpdateSameValueEmitsNothing(t *testing.T) {
 }
 
 func TestUpdateErrors(t *testing.T) {
-	bad, good := "nope", "a@example.com"
+	bad, good := "abc", "0812345678"
 	var v *domain.ValidationError
 	r := newRepo()
-	if _, err := update(r, caller, domain.ContactUpdate{Email: &bad}); !errors.As(err, &v) || len(r.events) != 0 {
+	if _, err := update(r, caller, domain.ContactUpdate{MobilePhone: &bad}); !errors.As(err, &v) || len(r.events) != 0 {
 		t.Fatalf("want validation error, got %v", err)
 	}
-	if _, err := update(r, Identity{EmployeeID: "ghost"}, domain.ContactUpdate{Email: &good}); !errors.Is(err, domain.ErrEmployeeNotFound) {
+	if _, err := update(r, Identity{EmployeeID: "ghost"}, domain.ContactUpdate{MobilePhone: &good}); !errors.Is(err, domain.ErrEmployeeNotFound) {
 		t.Fatalf("want not found, got %v", err)
 	}
 }

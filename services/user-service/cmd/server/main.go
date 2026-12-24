@@ -78,11 +78,12 @@ func run() error {
 	refresh := usecase.NewRefreshUseCase(users, tokens, refreshGen, refreshTokens, ids, time.Now, cfg.RefreshTTL)
 	logout := usecase.NewLogoutUseCase(refreshTokens, refreshGen, time.Now)
 	me := usecase.NewGetMeUseCase(users)
+	changeEmail := usecase.NewChangeEmailUseCase(users, hasher, ids, time.Now)
 
 	// delivery
 	h := rest.NewProfileHandler(get, update, skills, photo,
-		func(key string) string { return cfg.PublicBaseURL + "/files/" + key })
-	auth := rest.NewAuthHandler(login, refresh, logout, me, int(cfg.AccessTTL.Seconds()))
+		func(key string) string { return cfg.PublicBaseURL + "/files/" + key }, me)
+	auth := rest.NewAuthHandler(login, refresh, logout, me, changeEmail, int(cfg.AccessTTL.Seconds()))
 	if cfg.KafkaBrokers != "" {
 		pub := kafka.NewPublisher(cfg.KafkaBrokers, cfg.KafkaTopic)
 		defer pub.Close()

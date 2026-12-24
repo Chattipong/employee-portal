@@ -20,6 +20,7 @@ func NewRouter(h *ProfileHandler, auth *AuthHandler, verifier TokenVerifier, all
 	a.POST("/refresh", auth.Refresh)
 	a.POST("/logout", auth.Logout)
 	a.GET("/me", Authenticate(verifier), auth.Me)
+	a.PATCH("/me/email", Authenticate(verifier), auth.ChangeEmail)
 
 	v1 := r.Group("/api/v1/profile", Authenticate(verifier))
 	v1.GET("/me", h.Get)

@@ -1,6 +1,6 @@
-INSERT INTO employees (id, employee_code, first_name, last_name, email, mobile_phone, address, department_id, position_id) VALUES
- ('e0000000-0000-0000-0000-000000000001','EMP001','Somchai','Jaidee','somchai@example.com','0811111111','1 Rongmuang Rd, Bangkok','d0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001'),
- ('e0000000-0000-0000-0000-000000000002','EMP002','Suda','Rakdee','suda@example.com','0822222222','2 Sukhumvit Rd, Bangkok','d0000000-0000-0000-0000-000000000002','b0000000-0000-0000-0000-000000000003')
+INSERT INTO employees (id, employee_code, first_name, last_name, mobile_phone, address, department_id, position_id) VALUES
+ ('e0000000-0000-0000-0000-000000000001','EMP001','Somchai','Jaidee','0811111111','1 Rongmuang Rd, Bangkok','d0000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001'),
+ ('e0000000-0000-0000-0000-000000000002','EMP002','Suda','Rakdee','0822222222','2 Sukhumvit Rd, Bangkok','d0000000-0000-0000-0000-000000000002','b0000000-0000-0000-0000-000000000003')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO employee_skills (id, employee_id, skill_id) VALUES

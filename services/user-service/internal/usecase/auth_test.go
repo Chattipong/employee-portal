@@ -15,6 +15,7 @@ var t0 = time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)
 type fakeUsers struct {
 	byEmail map[string]*domain.User
 	err     error
+	events  []domain.Event
 }
 
 func (f *fakeUsers) FindByEmail(_ context.Context, email string) (*domain.User, error) {
@@ -34,6 +35,36 @@ func (f *fakeUsers) FindByID(_ context.Context, id string) (*domain.User, error)
 		}
 	}
 	return nil, domain.ErrUserNotFound
+}
+
+// Update mirrors the Postgres contract: row lock + mutate, an event is saved
+// only when mutate returns one, and emails are unique.
+func (f *fakeUsers) Update(_ context.Context, id string, mutate func(*domain.User) (*domain.Event, error)) (*domain.User, error) {
+	var key string
+	var cur *domain.User
+	for k, u := range f.byEmail {
+		if u.ID == id {
+			key, cur = k, u
+		}
+	}
+	if cur == nil {
+		return nil, domain.ErrUserNotFound
+	}
+	work := *cur
+	ev, err := mutate(&work)
+	if err != nil || ev == nil {
+		return &work, err
+	}
+	for k, u := range f.byEmail {
+		if u.ID != id && u.Email == work.Email {
+			_ = k
+			return nil, domain.ErrEmailTaken
+		}
+	}
+	delete(f.byEmail, key)
+	f.byEmail[work.Email.String()] = &work
+	f.events = append(f.events, *ev)
+	return &work, nil
 }
 
 type fakeHasher struct{}
@@ -130,7 +161,7 @@ type seqIDs struct{ n int }
 func (s *seqIDs) NewID() string { s.n++; return "id" + strconv.Itoa(s.n) }
 
 func user(active bool) *domain.User {
-	return &domain.User{ID: "u1", EmployeeID: "e1", Email: "a@example.com", PasswordHash: "hash(secret-pw)",
+	return &domain.User{ID: "u1", EmployeeID: "e1", Email: domain.MustEmail("a@example.com"), PasswordHash: "hash(secret-pw)",
 		Role: domain.RoleEmployee, IsActive: active}
 }
 
@@ -286,10 +317,82 @@ func TestLogoutRevokesAndIsIdempotent(t *testing.T) {
 func TestGetMe(t *testing.T) {
 	e := newEnv()
 	u, err := NewGetMeUseCase(e.users).Execute(context.Background(), Identity{UserID: "u1"})
-	if err != nil || u.Email != "a@example.com" {
+	if err != nil || u.Email.String() != "a@example.com" {
 		t.Fatalf("%+v %v", u, err)
 	}
 	if _, err := NewGetMeUseCase(e.users).Execute(context.Background(), Identity{UserID: "gone"}); !errors.Is(err, domain.ErrUserNotFound) {
 		t.Fatal(err)
+	}
+}
+
+func TestChangeEmail(t *testing.T) {
+	e := newEnv()
+	other := user(true)
+	other.ID, other.Email = "u3", domain.MustEmail("taken@example.com")
+	e.users.byEmail["taken@example.com"] = other
+	uc := NewChangeEmailUseCase(e.users, fakeHasher{}, &seqIDs{}, func() time.Time { return t0 })
+	me := Identity{UserID: "u1", EmployeeID: "e1"}
+	ctx := context.Background()
+
+	u, err := uc.Execute(ctx, me, "  New@Example.com ", "secret-pw")
+	if err != nil || u.Email.String() != "new@example.com" {
+		t.Fatalf("%+v %v", u, err)
+	}
+	if len(e.users.events) != 1 {
+		t.Fatalf("want one event, got %d", len(e.users.events))
+	}
+	ev := e.users.events[0]
+	if ev.Type != domain.EventUserEmailChange || ev.EmployeeID != "e1" || ev.ChangedBy != "u1" || !ev.OccurredAt.Equal(t0) ||
+		len(ev.Changes) != 1 || ev.Changes[0] != (domain.FieldChange{Field: "email", OldValue: "a@example.com", NewValue: "new@example.com"}) {
+		t.Fatalf("unexpected event: %+v", ev)
+	}
+
+	// the new address is now the sign-in address, the old one no longer works
+	if _, err := e.login.Execute(ctx, "NEW@example.com", "secret-pw"); err != nil {
+		t.Fatalf("login with the new email: %v", err)
+	}
+	if _, err := e.login.Execute(ctx, "a@example.com", "secret-pw"); !errors.Is(err, domain.ErrInvalidCredentials) {
+		t.Fatalf("login with the old email must fail: %v", err)
+	}
+}
+
+func TestChangeEmailRejects(t *testing.T) {
+	ctx, me := context.Background(), Identity{UserID: "u1", EmployeeID: "e1"}
+	other := user(true)
+	other.ID, other.Email = "u3", domain.MustEmail("taken@example.com")
+
+	cases := []struct {
+		name, email, pw string
+		wantErr         error
+		validation      bool
+	}{
+		{"wrong password", "x@example.com", "nope", domain.ErrIncorrectPassword, false},
+		{"empty password", "x@example.com", "", domain.ErrIncorrectPassword, false},
+		{"already used by someone else", "Taken@Example.com", "secret-pw", domain.ErrEmailTaken, false},
+		{"invalid email", "not-an-email", "secret-pw", nil, true},
+		{"empty email", "", "secret-pw", nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv()
+			e.users.byEmail["taken@example.com"] = other
+			uc := NewChangeEmailUseCase(e.users, fakeHasher{}, &seqIDs{}, func() time.Time { return t0 })
+			_, err := uc.Execute(ctx, me, tc.email, tc.pw)
+			var v *domain.ValidationError
+			if tc.validation && !errors.As(err, &v) || !tc.validation && !errors.Is(err, tc.wantErr) {
+				t.Fatalf("got %v", err)
+			}
+			if len(e.users.events) != 0 || e.users.byEmail["a@example.com"].Email.String() != "a@example.com" {
+				t.Fatal("a rejected change must not alter anything or emit an event")
+			}
+		})
+	}
+}
+
+func TestChangeEmailToTheSameAddressIsANoOp(t *testing.T) {
+	e := newEnv()
+	uc := NewChangeEmailUseCase(e.users, fakeHasher{}, &seqIDs{}, func() time.Time { return t0 })
+	if _, err := uc.Execute(context.Background(), Identity{UserID: "u1"}, "A@Example.com", "secret-pw"); err != nil || len(e.users.events) != 0 {
+		t.Fatalf("err=%v events=%d", err, len(e.users.events))
 	}
 }

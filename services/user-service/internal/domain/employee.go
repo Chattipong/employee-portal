@@ -5,7 +5,6 @@ package domain
 import (
 	"errors"
 	"fmt"
-	"net/mail"
 	"regexp"
 	"strings"
 	"time"
@@ -29,7 +28,6 @@ type Employee struct {
 	EmployeeCode string
 	FirstName    string
 	LastName     string
-	Email        string
 	MobilePhone  string
 	Address      string
 	PhotoURL     string
@@ -41,15 +39,14 @@ type Employee struct {
 }
 
 // ContactUpdate lists the only fields an employee may edit. First and last
-// name are deliberately absent. nil = leave unchanged, "" = clear.
+// name are deliberately absent, and so is the email: it belongs to the User
+// (it is the sign-in email) and changes through User.ChangeEmail. nil = leave unchanged, "" = clear.
 type ContactUpdate struct {
-	Email       *string
 	MobilePhone *string
 	Address     *string
 }
 
 const (
-	maxEmailLen   = 255
 	maxAddressLen = 500
 )
 
@@ -57,18 +54,12 @@ var phonePattern = regexp.MustCompile(`^\+?[0-9][0-9 \-]{7,18}$`)
 
 // Normalize trims values and validates them.
 func (u *ContactUpdate) Normalize() error {
-	if u.Email == nil && u.MobilePhone == nil && u.Address == nil {
+	if u.MobilePhone == nil && u.Address == nil {
 		return ErrNoChanges
 	}
-	for _, p := range []*string{u.Email, u.MobilePhone, u.Address} {
+	for _, p := range []*string{u.MobilePhone, u.Address} {
 		if p != nil {
 			*p = strings.TrimSpace(*p)
-		}
-	}
-	if v := u.Email; v != nil && *v != "" {
-		a, err := mail.ParseAddress(*v)
-		if err != nil || a.Address != *v || len(*v) > maxEmailLen {
-			return &ValidationError{"email", "must be a valid email address"}
 		}
 	}
 	if v := u.MobilePhone; v != nil && *v != "" && !phonePattern.MatchString(*v) {
@@ -90,7 +81,6 @@ func (e *Employee) Apply(u ContactUpdate) []FieldChange {
 		changes = append(changes, FieldChange{Field: field, OldValue: *dst, NewValue: *v})
 		*dst = *v
 	}
-	set("email", &e.Email, u.Email)
 	set("mobile_phone", &e.MobilePhone, u.MobilePhone)
 	set("address", &e.Address, u.Address)
 	return changes

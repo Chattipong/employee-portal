@@ -64,7 +64,7 @@ func call(s *stubProfiles, method, body, authz string) *httptest.ResponseRecorde
 }
 
 func callPath(s *stubProfiles, method, path, body, contentType, authz string) *httptest.ResponseRecorder {
-	r := NewRouter(NewProfileHandler(getter{s}, updater{s}, skills{s}, photos{s}, func(k string) string { return "http://x/files/" + k }), NewAuthHandler(nil, nil, nil, nil, 0), stubVerifier{}, nil, "")
+	r := NewRouter(NewProfileHandler(getter{s}, updater{s}, skills{s}, photos{s}, func(k string) string { return "http://x/files/" + k }, accountMe{}), NewAuthHandler(nil, nil, nil, nil, nil, 0), stubVerifier{}, nil, "")
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -185,4 +185,11 @@ func TestPutPhoto(t *testing.T) {
 	if rec := callPath(&stubProfiles{}, http.MethodPut, "/api/v1/profile/me/photo", body, ct, ""); rec.Code != 401 {
 		t.Errorf("anonymous: %d", rec.Code)
 	}
+}
+
+// accountMe supplies the account email shown on the profile.
+type accountMe struct{}
+
+func (accountMe) Execute(context.Context, usecase.Identity) (*domain.User, error) {
+	return &domain.User{Email: domain.MustEmail("somchai@example.com")}, nil
 }

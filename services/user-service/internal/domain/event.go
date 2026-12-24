@@ -2,7 +2,10 @@ package domain
 
 import "time"
 
-const EventProfileUpdated = "EmployeeProfileUpdated"
+const (
+	EventProfileUpdated  = "EmployeeProfileUpdated"
+	EventUserEmailChange = "UserEmailChanged"
+)
 
 type FieldChange struct {
 	Field    string `json:"field"`

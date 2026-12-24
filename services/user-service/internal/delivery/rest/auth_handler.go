@@ -23,6 +23,10 @@ type Logouter interface {
 	Execute(ctx context.Context, rawRefresh string) error
 }
 
+type EmailChanger interface {
+	Execute(ctx context.Context, caller usecase.Identity, newEmail, currentPassword string) (*domain.User, error)
+}
+
 type MeGetter interface {
 	Execute(ctx context.Context, caller usecase.Identity) (*domain.User, error)
 }
@@ -30,6 +34,11 @@ type MeGetter interface {
 type loginRequest struct {
 	Email    string `json:"email" binding:"required"`
 	Password string `json:"password" binding:"required"`
+}
+
+type changeEmailRequest struct {
+	Email           string `json:"email" binding:"required"`
+	CurrentPassword string `json:"current_password" binding:"required"`
 }
 
 type refreshRequest struct {
@@ -55,11 +64,12 @@ type AuthHandler struct {
 	refresh    Refresher
 	logout     Logouter
 	me         MeGetter
+	changeMail EmailChanger
 	ttlSeconds int
 }
 
-func NewAuthHandler(l Loginer, r Refresher, lo Logouter, me MeGetter, accessTTLSeconds int) *AuthHandler {
-	return &AuthHandler{login: l, refresh: r, logout: lo, me: me, ttlSeconds: accessTTLSeconds}
+func NewAuthHandler(l Loginer, r Refresher, lo Logouter, me MeGetter, ce EmailChanger, accessTTLSeconds int) *AuthHandler {
+	return &AuthHandler{login: l, refresh: r, logout: lo, me: me, changeMail: ce, ttlSeconds: accessTTLSeconds}
 }
 
 func (h *AuthHandler) respond(c *gin.Context, s *usecase.Session, err error, unauthorized error) {
@@ -128,5 +138,40 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, meResponse{UserID: u.ID, EmployeeID: u.EmployeeID, Role: u.Role, Email: u.Email})
+	c.JSON(http.StatusOK, meResponse{UserID: u.ID, EmployeeID: u.EmployeeID, Role: u.Role, Email: u.Email.String()})
+}
+
+// ChangeEmail changes the sign-in email (also the email shown on the profile).
+// It needs the current password; a wrong one is 403, not 401, so the client
+// does not mistake it for an expired session.
+func (h *AuthHandler) ChangeEmail(c *gin.Context) {
+	id, ok := IdentityFrom(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
+	var req changeEmailRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, errorResponse{"email and current_password are required"})
+		return
+	}
+	u, err := h.changeMail.Execute(c.Request.Context(), *id, req.Email, req.CurrentPassword)
+	var invalid *domain.ValidationError
+	switch {
+	case errors.As(err, &invalid):
+		c.JSON(http.StatusBadRequest, errorResponse{invalid.Error()})
+	case errors.Is(err, domain.ErrIncorrectPassword):
+		c.JSON(http.StatusForbidden, errorResponse{err.Error()})
+	case errors.Is(err, domain.ErrEmailTaken):
+		c.JSON(http.StatusConflict, errorResponse{err.Error()})
+	case errors.Is(err, domain.ErrUserNotFound):
+		c.JSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+	case err != nil:
+		slog.Error("change email failed", "err", err)
+		c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+	default:
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, meResponse{UserID: u.ID, EmployeeID: u.EmployeeID, Role: u.Role, Email: u.Email.String()})
+	}
 }

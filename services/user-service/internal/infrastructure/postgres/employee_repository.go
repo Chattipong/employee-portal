@@ -26,14 +26,14 @@ type querier interface {
 }
 
 const selectEmployee = `SELECT id, employee_code, first_name, last_name,
-  COALESCE(email,''), COALESCE(mobile_phone,''), COALESCE(address,''), COALESCE(photo_url,''),
+  COALESCE(mobile_phone,''), COALESCE(address,''), COALESCE(photo_url,''),
   COALESCE(department_id::text,''), COALESCE(position_id::text,''), created_at, updated_at
   FROM employees WHERE id = $1`
 
 func load(ctx context.Context, q querier, id, suffix string) (*domain.Employee, error) {
 	var e domain.Employee
 	err := q.QueryRow(ctx, selectEmployee+suffix, id).Scan(
-		&e.ID, &e.EmployeeCode, &e.FirstName, &e.LastName, &e.Email, &e.MobilePhone, &e.Address,
+		&e.ID, &e.EmployeeCode, &e.FirstName, &e.LastName, &e.MobilePhone, &e.Address,
 		&e.PhotoURL, &e.DepartmentID, &e.PositionID, &e.CreatedAt, &e.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrEmployeeNotFound
@@ -71,9 +71,9 @@ func (r *EmployeeRepository) Update(ctx context.Context, id string, mutate func(
 	if err != nil || event == nil {
 		return e, err
 	}
-	_, err = tx.Exec(ctx, `UPDATE employees SET email = NULLIF($2,''), mobile_phone = NULLIF($3,''),
-	  address = NULLIF($4,''), photo_url = NULLIF($5,''), updated_at = $6 WHERE id = $1`,
-		e.ID, e.Email, e.MobilePhone, e.Address, e.PhotoURL, e.UpdatedAt)
+	_, err = tx.Exec(ctx, `UPDATE employees SET mobile_phone = NULLIF($2,''),
+	  address = NULLIF($3,''), photo_url = NULLIF($4,''), updated_at = $5 WHERE id = $1`,
+		e.ID, e.MobilePhone, e.Address, e.PhotoURL, e.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}

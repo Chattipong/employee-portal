@@ -43,10 +43,11 @@ type ProfileHandler struct {
 	skills   SkillsUpdater
 	photo    PhotoUploader
 	photoURL func(key string) string
+	me       MeGetter // supplies the account email for the read model
 }
 
-func NewProfileHandler(get ProfileGetter, update ProfileUpdater, skills SkillsUpdater, photo PhotoUploader, photoURL func(string) string) *ProfileHandler {
-	return &ProfileHandler{get: get, update: update, skills: skills, photo: photo, photoURL: photoURL}
+func NewProfileHandler(get ProfileGetter, update ProfileUpdater, skills SkillsUpdater, photo PhotoUploader, photoURL func(string) string, me MeGetter) *ProfileHandler {
+	return &ProfileHandler{get: get, update: update, skills: skills, photo: photo, photoURL: photoURL, me: me}
 }
 
 func (h *ProfileHandler) Get(c *gin.Context) {
@@ -55,7 +56,7 @@ func (h *ProfileHandler) Get(c *gin.Context) {
 		return
 	}
 	e, err := h.get.Execute(c.Request.Context(), *id)
-	h.respond(c, e, err)
+	h.respond(c, *id, e, err)
 }
 
 func (h *ProfileHandler) Patch(c *gin.Context) {
@@ -68,8 +69,8 @@ func (h *ProfileHandler) Patch(c *gin.Context) {
 		return
 	}
 	e, err := h.update.Execute(c.Request.Context(), *id,
-		domain.ContactUpdate{Email: req.Email, MobilePhone: req.MobilePhone, Address: req.Address})
-	h.respond(c, e, err)
+		domain.ContactUpdate{MobilePhone: req.MobilePhone, Address: req.Address})
+	h.respond(c, *id, e, err)
 }
 
 func (h *ProfileHandler) PutSkills(c *gin.Context) {
@@ -86,7 +87,7 @@ func (h *ProfileHandler) PutSkills(c *gin.Context) {
 		return
 	}
 	e, err := h.skills.Execute(c.Request.Context(), *id, req.SkillIDs)
-	h.respond(c, e, err)
+	h.respond(c, *id, e, err)
 }
 
 func (h *ProfileHandler) PutPhoto(c *gin.Context) {
@@ -112,7 +113,7 @@ func (h *ProfileHandler) PutPhoto(c *gin.Context) {
 		return
 	}
 	e, err := h.photo.Execute(c.Request.Context(), *id, data)
-	h.respond(c, e, err)
+	h.respond(c, *id, e, err)
 }
 
 func caller(c *gin.Context) (*usecase.Identity, bool) {
@@ -144,12 +145,18 @@ func decodeStrict(c *gin.Context, v any) bool {
 	return false
 }
 
-func (h *ProfileHandler) respond(c *gin.Context, e *domain.Employee, err error) {
+func (h *ProfileHandler) respond(c *gin.Context, id usecase.Identity, e *domain.Employee, err error) {
 	var invalid *domain.ValidationError
 	switch {
 	case err == nil:
+		u, uerr := h.me.Execute(c.Request.Context(), id)
+		if uerr != nil {
+			slog.Error("profile: reading account email failed", "err", uerr)
+			c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+			return
+		}
 		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusOK, toProfile(e, h.photoURL))
+		c.JSON(http.StatusOK, toProfile(e, u.Email.String(), h.photoURL))
 	case errors.As(err, &invalid):
 		c.JSON(http.StatusBadRequest, errorResponse{invalid.Error()})
 	case errors.Is(err, domain.ErrNoChanges):

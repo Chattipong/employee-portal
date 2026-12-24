@@ -20,11 +20,12 @@ type ValidationError struct{ Field, Message string }
 
 func (e *ValidationError) Error() string { return fmt.Sprintf("%s: %s", e.Field, e.Message) }
 
-// ---- events (produced by the Employee Service) ----
+// ---- events (produced by the User Service) ----
 
 const (
 	EventProfileUpdated = "EmployeeProfileUpdated"
 	EventSkillsUpdated  = "EmployeeSkillsUpdated"
+	EventEmailChanged   = "UserEmailChanged"
 
 	maxChangesPerEvent = 50
 	maxFieldNameLen    = 100
@@ -57,7 +58,7 @@ func (e *Event) Validate() error {
 	switch {
 	case !IsUUID(e.ID):
 		return &ValidationError{"event_id", "must be a uuid"}
-	case e.Type != EventProfileUpdated && e.Type != EventSkillsUpdated:
+	case e.Type != EventProfileUpdated && e.Type != EventSkillsUpdated && e.Type != EventEmailChanged:
 		return &ValidationError{"event_type", "unknown event type"}
 	case !IsUUID(e.EmployeeID):
 		return &ValidationError{"employee_id", "must be a uuid"}

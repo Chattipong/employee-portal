@@ -9,7 +9,6 @@ import (
 
 // updateProfileRequest is the whitelist of editable fields.
 type updateProfileRequest struct {
-	Email       *string `json:"email"`
 	MobilePhone *string `json:"mobile_phone"`
 	Address     *string `json:"address"`
 }
@@ -29,15 +28,16 @@ type profileResponse struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
-// toProfile converts the stored photo object key into a public URL.
-func toProfile(e *domain.Employee, photoURL func(key string) string) profileResponse {
+// toProfile builds the profile read model: the employee plus the account's
+// email (owned by the User) and the stored photo key turned into a public URL.
+func toProfile(e *domain.Employee, email string, photoURL func(key string) string) profileResponse {
 	skills := e.SkillIDs
 	if skills == nil {
 		skills = []string{}
 	}
 	return profileResponse{
 		ID: e.ID, EmployeeCode: e.EmployeeCode, FirstName: e.FirstName, LastName: e.LastName,
-		Email: e.Email, MobilePhone: e.MobilePhone, Address: e.Address, PhotoURL: photoURLOf(e.PhotoURL, photoURL),
+		Email: email, MobilePhone: e.MobilePhone, Address: e.Address, PhotoURL: photoURLOf(e.PhotoURL, photoURL),
 		DepartmentID: e.DepartmentID, PositionID: e.PositionID, SkillIDs: skills, UpdatedAt: e.UpdatedAt,
 	}
 }

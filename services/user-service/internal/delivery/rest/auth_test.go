@@ -37,6 +37,13 @@ type logouter struct{ *stubAuth }
 
 func (l logouter) Execute(_ context.Context, raw string) error { l.logout = raw; return l.err }
 
+type emailChanger struct{ *stubAuth }
+
+func (e emailChanger) Execute(_ context.Context, _ usecase.Identity, email, pw string) (*domain.User, error) {
+	e.gotArgs = []string{email, pw}
+	return e.me, e.err
+}
+
 type meGetter struct{ *stubAuth }
 
 func (m meGetter) Execute(context.Context, usecase.Identity) (*domain.User, error) {
@@ -44,8 +51,8 @@ func (m meGetter) Execute(context.Context, usecase.Identity) (*domain.User, erro
 }
 
 func authCall(s *stubAuth, method, path, body, authz string) *httptest.ResponseRecorder {
-	ah := NewAuthHandler(s, refresher{s}, logouter{s}, meGetter{s}, 900)
-	r := NewRouter(NewProfileHandler(nil, nil, nil, nil, nil), ah, stubVerifier{}, nil, "")
+	ah := NewAuthHandler(s, refresher{s}, logouter{s}, meGetter{s}, emailChanger{s}, 900)
+	r := NewRouter(NewProfileHandler(nil, nil, nil, nil, nil, nil), ah, stubVerifier{}, nil, "")
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if authz != "" {
 		req.Header.Set("Authorization", authz)
@@ -113,7 +120,7 @@ func TestLogoutAlways204(t *testing.T) {
 }
 
 func TestMe(t *testing.T) {
-	s := &stubAuth{me: &domain.User{ID: "u1", EmployeeID: "e1", Role: "employee", Email: "a@b.com"}}
+	s := &stubAuth{me: &domain.User{ID: "u1", EmployeeID: "e1", Role: "employee", Email: domain.MustEmail("a@b.com")}}
 	rec := authCall(s, "GET", "/api/v1/auth/me", "", "Bearer good")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"email":"a@b.com"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -123,5 +130,35 @@ func TestMe(t *testing.T) {
 	}
 	if rec := authCall(&stubAuth{meErr: domain.ErrUserNotFound}, "GET", "/api/v1/auth/me", "", "Bearer good"); rec.Code != 401 {
 		t.Fatalf("deleted user: %d", rec.Code)
+	}
+}
+
+func TestChangeEmailEndpoint(t *testing.T) {
+	me := &domain.User{ID: "u1", EmployeeID: "e1", Role: "employee", Email: domain.MustEmail("new@b.com")}
+	body := `{"email":"new@b.com","current_password":"pw"}`
+	rec := authCall(&stubAuth{me: me}, "PATCH", "/api/v1/auth/me/email", body, "Bearer good")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"email":"new@b.com"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	cases := []struct {
+		name, body, authz string
+		err               error
+		code              int
+	}{
+		{"no token", body, "", nil, 401},
+		{"missing password", `{"email":"x@b.com"}`, "Bearer good", nil, 400},
+		{"missing email", `{"current_password":"pw"}`, "Bearer good", nil, 400},
+		{"invalid email", body, "Bearer good", &domain.ValidationError{Field: "email", Message: "must be a valid email address"}, 400},
+		// 403, not 401: a 401 would make the client think the session expired
+		{"wrong password", body, "Bearer good", domain.ErrIncorrectPassword, 403},
+		{"taken", body, "Bearer good", domain.ErrEmailTaken, 409},
+		{"deleted user", body, "Bearer good", domain.ErrUserNotFound, 401},
+		{"db error", body, "Bearer good", errors.New("secret detail"), 500},
+	}
+	for _, c := range cases {
+		rec := authCall(&stubAuth{err: c.err}, "PATCH", "/api/v1/auth/me/email", c.body, c.authz)
+		if rec.Code != c.code || strings.Contains(rec.Body.String(), "secret") {
+			t.Errorf("%s: want %d got %d %s", c.name, c.code, rec.Code, rec.Body)
+		}
 	}
 }

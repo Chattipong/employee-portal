@@ -26,6 +26,10 @@ func TestValidateOK(t *testing.T) {
 	if err := e.Validate(); err != nil || e.ID != evID {
 		t.Fatalf("%v id=%s (must be lower-cased)", err, e.ID)
 	}
+	e.Type = EventEmailChanged
+	if err := e.Validate(); err != nil {
+		t.Fatalf("UserEmailChanged must be accepted: %v", err)
+	}
 	e.Type = EventSkillsUpdated
 	if err := e.Validate(); err != nil {
 		t.Fatal(err)

@@ -14,6 +14,8 @@ const (
 var (
 	ErrInvalidCredentials  = errors.New("invalid email or password")
 	ErrUserNotFound        = errors.New("user not found")
+	ErrEmailTaken          = errors.New("email already in use")
+	ErrIncorrectPassword   = errors.New("current password is incorrect")
 	ErrInvalidRefreshToken = errors.New("invalid or expired refresh token")
 )
 
@@ -21,7 +23,7 @@ var (
 type User struct {
 	ID           string
 	EmployeeID   string
-	Email        string // sign-in email; independent of Employee.Email (contact)
+	Email        Email // the one email of the account: sign-in and shown on the profile
 	PasswordHash string
 	Role         string
 	IsActive     bool
@@ -31,9 +33,26 @@ type User struct {
 
 func (u *User) CanLogin() bool { return u.IsActive }
 
+// ChangeEmail is the only way an account's email changes. It reports what
+// changed, or false when the new email equals the current one.
+func (u *User) ChangeEmail(to Email) (FieldChange, bool) {
+	if u.Email == to {
+		return FieldChange{}, false
+	}
+	c := FieldChange{Field: "email", OldValue: u.Email.String(), NewValue: to.String()}
+	u.Email = to
+	return c, true
+}
+
 type UserRepository interface {
 	FindByEmail(ctx context.Context, email string) (*User, error)
 	FindByID(ctx context.Context, id string) (*User, error)
+
+	// Update loads the user under a row lock and calls mutate. When mutate
+	// returns an event, the user and the outbox event are saved in the same
+	// transaction; a nil event means nothing to save. A duplicate email makes
+	// it return ErrEmailTaken.
+	Update(ctx context.Context, id string, mutate func(*User) (*Event, error)) (*User, error)
 }
 
 // RefreshToken is the server-side record of an issued refresh token. Only the

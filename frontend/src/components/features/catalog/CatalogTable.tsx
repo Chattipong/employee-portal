@@ -13,6 +13,7 @@ interface Props {
   pendingId?: string;
   onToggle: (row: Row) => void;
   onEdit: (row: Row) => void;
+  onDelete: (row: Row) => void;
 }
 
 function Switch({
@@ -52,7 +53,7 @@ const th =
   "px-gutter-lg py-3 font-label text-label-md text-light-on-surface-variant";
 const td = "px-gutter-lg py-3.5";
 
-export function CatalogTable({ rows, nameHeading, departmentName, pendingId, onToggle, onEdit }: Props) {
+export function CatalogTable({ rows, nameHeading, departmentName, pendingId, onToggle, onEdit, onDelete }: Props) {
   return (
     <Card className="overflow-x-auto">
       <table className="w-full text-left border-collapse">
@@ -75,8 +76,11 @@ export function CatalogTable({ rows, nameHeading, departmentName, pendingId, onT
             <th scope="col" className={clsx(th, "w-24 whitespace-nowrap text-right")}>
               Active
             </th>
-            <th scope="col" className={clsx(th, "w-20 whitespace-nowrap text-right")}>
+            <th scope="col" className={clsx(th, "w-px whitespace-nowrap !px-2 text-center")}>
               Edit
+            </th>
+            <th scope="col" className={clsx(th, "w-px whitespace-nowrap !px-2 text-center")}>
+              Delete
             </th>
           </tr>
         </thead>
@@ -127,14 +131,24 @@ export function CatalogTable({ rows, nameHeading, departmentName, pendingId, onT
                   onToggle={() => onToggle(s)}
                 />
               </td>
-              <td className={clsx(td, "text-right")}>
+              <td className={clsx(td, "!px-2 text-center")}>
                 <button
                   type="button"
                   aria-label={`Edit ${s.name}`}
                   onClick={() => onEdit(s)}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
                 >
                   <Icon name="edit" className="text-[18px]" />
+                </button>
+              </td>
+              <td className={clsx(td, "!px-2 text-center")}>
+                <button
+                  type="button"
+                  aria-label={`Delete ${s.name}`}
+                  onClick={() => onDelete(s)}
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                >
+                  <Icon name="delete" className="text-[18px]" />
                 </button>
               </td>
             </tr>

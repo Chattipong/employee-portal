@@ -26,8 +26,11 @@ function setup(role: "admin" | "employee", path: string = `${PATH.MANAGE_CATALOG
   } as never);
   vi.spyOn(catalogApi, "get").mockImplementation(async (url, config) => {
     if (!url.startsWith("/api/v1/admin/")) return { data: skills } as never; // departments, positions, skills for the profile page
-    const { page = 1, pageSize = 10 } = (config?.params ?? {}) as { page?: number; pageSize?: number };
-    return { data: { items: skills, pagination: { page, pageSize, totalPage: Math.ceil(total / pageSize), totalCount: total } } } as never;
+    const { page = 1, pageSize = 10, search } = (config?.params ?? {}) as { page?: number; pageSize?: number; search?: string };
+    // like the server: a search keeps only the rows whose name contains it
+    const items = search ? skills.filter((x) => x.name.toLowerCase().includes(search.toLowerCase())) : skills;
+    const count = search ? items.length : total;
+    return { data: { items, pagination: { page, pageSize, totalPage: Math.ceil(count / pageSize), totalCount: count } } } as never;
   });
   const store = makeStore();
   store.dispatch(tokensReceived({ accessToken: makeToken({ role }), refreshToken: "r" }));
@@ -96,6 +99,29 @@ describe("Manage catalog (admin)", () => {
     await waitFor(() => expect(catalogApi.get).toHaveBeenLastCalledWith("/api/v1/admin/skills", { params: { page: 1, pageSize: 10 } }));
   });
 
+  it("searches while typing (after a pause), from page 1, and keeps the search in the URL", async () => {
+    total = 25;
+    const { user } = setup("admin", `${PATH.MANAGE_CATALOG}/skills?page=3&pageSize=10`);
+    await screen.findByText("Legacy SOAP");
+    await user.type(screen.getByRole("searchbox", { name: "Search skills" }), "soap");
+    await waitFor(() => expect(catalogApi.get).toHaveBeenLastCalledWith("/api/v1/admin/skills", { params: { page: 1, pageSize: 10, search: "soap" } }));
+    expect(screen.queryByText("Go")).toBeNull();
+    expect(screen.getByText("Legacy SOAP")).toBeInTheDocument();
+    // typed in one go: only the settled text was asked for
+    expect(vi.mocked(catalogApi.get).mock.calls.filter(([, c]) => (c?.params as { search?: string } | undefined)?.search).length).toBe(1);
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    await waitFor(() => expect(catalogApi.get).toHaveBeenLastCalledWith("/api/v1/admin/skills", { params: { page: 1, pageSize: 10 } }));
+  });
+
+  it("says when nothing matches and offers to show everything again", async () => {
+    const { user } = setup("admin", `${PATH.MANAGE_CATALOG}/skills?search=zzz`);
+    expect(await screen.findByText(/No skills match "zzz"/)).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search skills" })).toHaveValue("zzz");
+    await user.click(screen.getByRole("button", { name: "Show all skills" }));
+    expect(await screen.findByText("Legacy SOAP")).toBeInTheDocument();
+  });
+
   it("deactivates a skill with PATCH isActive", async () => {
     const patch = vi.spyOn(catalogApi, "patch").mockResolvedValue({ data: skill("s1", "Go", false) } as never);
     const { user } = setup("admin");
@@ -137,6 +163,15 @@ describe("Manage catalog (admin)", () => {
     await user.clear(within(dialog).getByLabelText("Description"));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/skills/s1", { name: "Golang", description: "" }));
+  });
+
+  it("deletes a skill only after confirming", async () => {
+    const del = vi.spyOn(catalogApi, "delete").mockResolvedValue({ data: null } as never);
+    const { user } = setup("admin");
+    await user.click(await screen.findByRole("button", { name: "Delete Go" }));
+    expect(del).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(del).toHaveBeenCalledWith("/api/v1/skills/s1"));
   });
 
   it("switches tabs, and a new position needs a department", async () => {

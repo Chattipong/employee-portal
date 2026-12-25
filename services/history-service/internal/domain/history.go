@@ -40,7 +40,7 @@ type Change struct {
 type Event struct {
 	ID         string
 	Type       string
-	EmployeeID string
+	UserID     string
 	ChangedBy  string
 	OccurredAt time.Time
 	Changes    []Change
@@ -54,14 +54,14 @@ func IsUUID(s string) bool { return uuidPattern.MatchString(s) }
 // Validate rejects events that can never be stored. Such events are permanent
 // failures: retrying will not help.
 func (e *Event) Validate() error {
-	e.ID, e.EmployeeID, e.ChangedBy = strings.ToLower(e.ID), strings.ToLower(e.EmployeeID), strings.ToLower(e.ChangedBy)
+	e.ID, e.UserID, e.ChangedBy = strings.ToLower(e.ID), strings.ToLower(e.UserID), strings.ToLower(e.ChangedBy)
 	switch {
 	case !IsUUID(e.ID):
 		return &ValidationError{"event_id", "must be a uuid"}
 	case e.Type != EventProfileUpdated && e.Type != EventSkillsUpdated && e.Type != EventEmailChanged:
 		return &ValidationError{"event_type", "unknown event type"}
-	case !IsUUID(e.EmployeeID):
-		return &ValidationError{"employee_id", "must be a uuid"}
+	case !IsUUID(e.UserID):
+		return &ValidationError{"user_id", "must be a uuid"}
 	case !IsUUID(e.ChangedBy):
 		return &ValidationError{"changed_by", "must be a uuid"}
 	case e.OccurredAt.IsZero():
@@ -88,21 +88,21 @@ func (e *Event) Validate() error {
 
 // Entry is one changed field (an event with N changes becomes N entries).
 type Entry struct {
-	ID         string
-	EmployeeID string
-	ChangedBy  string
-	FieldName  string
-	OldValue   string // "" = no value
-	NewValue   string
-	EventID    string
-	ChangedAt  time.Time
+	ID        string
+	UserID    string
+	ChangedBy string
+	FieldName string
+	OldValue  string // "" = no value
+	NewValue  string
+	EventID   string
+	ChangedAt time.Time
 }
 
 // Entries expands a validated event into rows; newID supplies row ids.
 func (e Event) Entries(newID func() string) []Entry {
 	out := make([]Entry, len(e.Changes))
 	for i, c := range e.Changes {
-		out[i] = Entry{ID: newID(), EmployeeID: e.EmployeeID, ChangedBy: e.ChangedBy, FieldName: c.Field,
+		out[i] = Entry{ID: newID(), UserID: e.UserID, ChangedBy: e.ChangedBy, FieldName: c.Field,
 			OldValue: c.OldValue, NewValue: c.NewValue, EventID: e.ID, ChangedAt: e.OccurredAt.UTC()}
 	}
 	return out
@@ -112,48 +112,58 @@ type HistoryRepository interface {
 	// Record stores the entries of eventID exactly once. It returns false (and
 	// stores nothing) when the event was already processed.
 	Record(ctx context.Context, eventID string, entries []Entry) (bool, error)
-	// ListSince returns the employee's entries with ChangedAt >= since, newest first.
-	ListSince(ctx context.Context, employeeID string, since time.Time) ([]Entry, error)
+	// ListSince returns one page of the user's entries with ChangedAt >= since,
+	// newest first, and how many there are in total.
+	ListSince(ctx context.Context, userID string, since time.Time, page Page) ([]Entry, int, error)
+	// DeleteBefore permanently removes entries older than cutoff and returns how many.
+	DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
-// ---- look-back window ----
+// ---- paging ----
 
-// AllowedDays are the look-back windows a client may ask for.
-var AllowedDays = []int{7, 30, 90}
+const (
+	DefaultPageSize = 10
+	MaxPageSize     = 100
+	maxPageNumber   = 1_000_000
+)
 
-func daysAllowed(d int) bool {
-	for _, a := range AllowedDays {
-		if a == d {
-			return true
-		}
+// Page is a 1-based page request.
+type Page struct{ Number, Size int }
+
+func (p Page) Offset() int { return (p.Number - 1) * p.Size }
+
+// ResolvePage turns the raw query values into a page; "" = default.
+func ResolvePage(rawPage, rawSize string) (Page, error) {
+	number, err := boundedInt("page", rawPage, 1, maxPageNumber)
+	if err != nil {
+		return Page{}, err
 	}
-	return false
+	size, err := boundedInt("pageSize", rawSize, DefaultPageSize, MaxPageSize)
+	return Page{Number: number, Size: size}, err
 }
 
-func allowedText() string {
-	s := make([]string, len(AllowedDays))
-	for i, d := range AllowedDays {
-		s[i] = strconv.Itoa(d)
-	}
-	return strings.Join(s, ", ")
-}
-
-// ResolveDays turns the raw `days` query value into a window. "" = def.
-func ResolveDays(raw string, def int) (int, error) {
+func boundedInt(field, raw string, def, max int) (int, error) {
 	if raw == "" {
 		return def, nil
 	}
-	d, err := strconv.Atoi(raw)
-	if err != nil || !daysAllowed(d) {
-		return 0, &ValidationError{"days", "must be one of " + allowedText()}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > max {
+		return 0, &ValidationError{field, fmt.Sprintf("must be a number from 1 to %d", max)}
 	}
-	return d, nil
+	return n, nil
 }
 
-// ValidateDefaultDays checks the configured default.
-func ValidateDefaultDays(d int) error {
-	if !daysAllowed(d) {
-		return fmt.Errorf("default days %d must be one of %s", d, allowedText())
+// ---- retention ----
+
+const MaxRetentionDays = 365
+
+// ValidateRetentionDays checks the configured number of days history is kept.
+func ValidateRetentionDays(d int) error {
+	if d < 1 || d > MaxRetentionDays {
+		return fmt.Errorf("retention must be 1 to %d days, got %d", MaxRetentionDays, d)
 	}
 	return nil
 }
+
+// RetentionCutoff is the oldest moment still kept.
+func RetentionCutoff(now time.Time, days int) time.Time { return now.UTC().AddDate(0, 0, -days) }

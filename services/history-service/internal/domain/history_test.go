@@ -16,7 +16,7 @@ const (
 var t0 = time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)
 
 func validEvent() Event {
-	return Event{ID: evID, Type: EventProfileUpdated, EmployeeID: emp, ChangedBy: usr, OccurredAt: t0,
+	return Event{ID: evID, Type: EventProfileUpdated, UserID: emp, ChangedBy: usr, OccurredAt: t0,
 		Changes: []Change{{"mobile_phone", "0811111111", "0899999999"}, {"address", "", "New"}}}
 }
 
@@ -40,7 +40,7 @@ func TestValidateRejects(t *testing.T) {
 	cases := map[string]func(*Event){
 		"bad event id":   func(e *Event) { e.ID = "x" },
 		"unknown type":   func(e *Event) { e.Type = "Other" },
-		"bad employee":   func(e *Event) { e.EmployeeID = "e1" },
+		"bad user id":    func(e *Event) { e.UserID = "e1" },
 		"bad changed_by": func(e *Event) { e.ChangedBy = "" },
 		"no time":        func(e *Event) { e.OccurredAt = time.Time{} },
 		"no changes":     func(e *Event) { e.Changes = nil },
@@ -71,28 +71,31 @@ func TestEntries(t *testing.T) {
 		t.Fatalf("%+v", entries)
 	}
 	e := entries[0]
-	if e.EventID != evID || e.EmployeeID != emp || e.ChangedBy != usr || e.FieldName != "mobile_phone" ||
+	if e.EventID != evID || e.UserID != emp || e.ChangedBy != usr || e.FieldName != "mobile_phone" ||
 		e.OldValue != "0811111111" || e.NewValue != "0899999999" || !e.ChangedAt.Equal(t0) {
 		t.Fatalf("%+v", e)
 	}
 }
 
-func TestResolveDays(t *testing.T) {
-	for raw, want := range map[string]int{"": 7, "7": 7, "30": 30, "90": 90} {
-		if got, err := ResolveDays(raw, 7); err != nil || got != want {
-			t.Errorf("%q: %d %v", raw, got, err)
-		}
+func TestResolvePage(t *testing.T) {
+	if p, err := ResolvePage("", ""); err != nil || p != (Page{1, 10}) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if p, err := ResolvePage("3", "100"); err != nil || p.Offset() != 200 {
+		t.Fatalf("%+v %v", p, err)
 	}
 	var v *ValidationError
-	for _, bad := range []string{"0", "1", "8", "91", "-7", "abc", "7.5", " 7"} {
-		if _, err := ResolveDays(bad, 7); !errors.As(err, &v) {
-			t.Errorf("%q must be rejected", bad)
+	for _, bad := range [][2]string{{"-1", ""}, {"1.5", ""}, {"", "101"}, {"", "abc"}} {
+		if _, err := ResolvePage(bad[0], bad[1]); !errors.As(err, &v) {
+			t.Errorf("%v must be rejected", bad)
 		}
 	}
-	if err := ValidateDefaultDays(30); err != nil {
-		t.Error(err)
-	}
-	if ValidateDefaultDays(5) == nil {
-		t.Error("5 is not an allowed default")
+}
+
+func TestValidateRetentionDays(t *testing.T) {
+	for d, ok := range map[int]bool{1: true, 7: true, 365: true, 0: false, -7: false, 366: false} {
+		if (ValidateRetentionDays(d) == nil) != ok {
+			t.Errorf("%d", d)
+		}
 	}
 }

@@ -14,7 +14,7 @@ const (
 )
 
 // ErrCatalogUnavailable is returned when the skill catalog cannot be reached.
-var ErrCatalogUnavailable = errors.New("skill catalog unavailable")
+var ErrCatalogUnavailable = errors.New("catalog unavailable")
 
 // Skill is a catalog entry (owned by the catalog service).
 type Skill struct {
@@ -32,7 +32,7 @@ func NormalizeSkillIDs(ids []string) ([]string, error) {
 	for _, raw := range ids {
 		id := strings.ToLower(strings.TrimSpace(raw))
 		if !uuidPattern.MatchString(id) {
-			return nil, &ValidationError{"skill_ids", "must contain valid skill ids"}
+			return nil, &ValidationError{"skillIds", "must contain valid skill ids"}
 		}
 		if !seen[id] {
 			seen[id] = true
@@ -40,17 +40,17 @@ func NormalizeSkillIDs(ids []string) ([]string, error) {
 		}
 	}
 	if len(out) > MaxSkills {
-		return nil, &ValidationError{"skill_ids", fmt.Sprintf("at most %d skills allowed", MaxSkills)}
+		return nil, &ValidationError{"skillIds", fmt.Sprintf("at most %d skills allowed", MaxSkills)}
 	}
 	return out, nil
 }
 
-// ReplaceSkills sets the employee's skills. Newly added skills must exist in
+// ReplaceSkills sets the user's skills. Newly added skills must exist in
 // the catalog and be active; skills already held are kept even if the catalog
 // has since deactivated them. It returns nil when nothing changed.
-func (e *Employee) ReplaceSkills(ids []string, catalog map[string]Skill) (*FieldChange, error) {
+func (u *User) ReplaceSkills(ids []string, catalog map[string]Skill) (*FieldChange, error) {
 	have := map[string]bool{}
-	for _, id := range e.SkillIDs {
+	for _, id := range u.SkillIDs {
 		have[id] = true
 	}
 	want := map[string]bool{}
@@ -60,7 +60,7 @@ func (e *Employee) ReplaceSkills(ids []string, catalog map[string]Skill) (*Field
 			continue
 		}
 		if s, ok := catalog[id]; !ok || !s.Active {
-			return nil, &ValidationError{"skill_ids", "unknown or inactive skill " + id}
+			return nil, &ValidationError{"skillIds", "unknown or inactive skill " + id}
 		}
 	}
 	if len(have) == len(want) {
@@ -72,8 +72,8 @@ func (e *Employee) ReplaceSkills(ids []string, catalog map[string]Skill) (*Field
 			return nil, nil
 		}
 	}
-	change := &FieldChange{Field: "skills", OldValue: skillNames(e.SkillIDs, catalog), NewValue: skillNames(ids, catalog)}
-	e.SkillIDs = ids
+	change := &FieldChange{Field: "skills", OldValue: skillNames(u.SkillIDs, catalog), NewValue: skillNames(ids, catalog)}
+	u.SkillIDs = ids
 	return change, nil
 }
 

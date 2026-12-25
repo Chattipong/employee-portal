@@ -9,9 +9,8 @@ import (
 )
 
 type Identity struct {
-	UserID     string
-	EmployeeID string
-	Role       string
+	UserID string
+	Role   string
 }
 
 type TokenParser interface {
@@ -50,30 +49,47 @@ func (uc *RecordEventUseCase) Execute(ctx context.Context, ev domain.Event) (rec
 type HistoryResult struct {
 	Days    int
 	From    time.Time
+	Page    domain.Page
+	Total   int
 	Entries []domain.Entry
 }
 
 type GetHistoryUseCase struct {
-	repo        domain.HistoryRepository
-	now         Clock
-	defaultDays int
+	repo domain.HistoryRepository
+	now  Clock
+	days int
 }
 
-func NewGetHistoryUseCase(r domain.HistoryRepository, now Clock, defaultDays int) *GetHistoryUseCase {
-	return &GetHistoryUseCase{repo: r, now: now, defaultDays: defaultDays}
+func NewGetHistoryUseCase(r domain.HistoryRepository, now Clock, retentionDays int) *GetHistoryUseCase {
+	return &GetHistoryUseCase{repo: r, now: now, days: retentionDays}
 }
 
-// Execute returns the caller's own changes within the window; rawDays is the
-// raw query value ("" = configured default).
-func (uc *GetHistoryUseCase) Execute(ctx context.Context, caller Identity, rawDays string) (*HistoryResult, error) {
-	days, err := domain.ResolveDays(rawDays, uc.defaultDays)
+// Execute returns one page of the caller's own changes within the retention
+// window. The window also applies before the purge has removed older rows.
+func (uc *GetHistoryUseCase) Execute(ctx context.Context, caller Identity, rawPage, rawSize string) (*HistoryResult, error) {
+	page, err := domain.ResolvePage(rawPage, rawSize)
 	if err != nil {
 		return nil, err
 	}
-	from := uc.now().UTC().AddDate(0, 0, -days)
-	entries, err := uc.repo.ListSince(ctx, caller.EmployeeID, from)
+	from := domain.RetentionCutoff(uc.now(), uc.days)
+	entries, total, err := uc.repo.ListSince(ctx, caller.UserID, from, page)
 	if err != nil {
 		return nil, err
 	}
-	return &HistoryResult{Days: days, From: from, Entries: entries}, nil
+	return &HistoryResult{Days: uc.days, From: from, Page: page, Total: total, Entries: entries}, nil
+}
+
+// PurgeHistoryUseCase permanently deletes history older than the retention window.
+type PurgeHistoryUseCase struct {
+	repo domain.HistoryRepository
+	now  Clock
+	days int
+}
+
+func NewPurgeHistoryUseCase(r domain.HistoryRepository, now Clock, retentionDays int) *PurgeHistoryUseCase {
+	return &PurgeHistoryUseCase{repo: r, now: now, days: retentionDays}
+}
+
+func (uc *PurgeHistoryUseCase) Execute(ctx context.Context) (int64, error) {
+	return uc.repo.DeleteBefore(ctx, domain.RetentionCutoff(uc.now(), uc.days))
 }

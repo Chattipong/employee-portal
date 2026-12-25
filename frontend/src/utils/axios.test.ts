@@ -1,6 +1,6 @@
 import axios, { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import { vi } from "vitest";
-import { setupAxios, userApi } from "./axios";
+import { getApiErrorMessage, setupAxios, unwrap, userApi } from "./axios";
 import { env } from "@/config/env";
 
 type Handler = (cfg: InternalAxiosRequestConfig) => { status: number; data?: unknown };
@@ -36,7 +36,7 @@ beforeEach(() => {
   onUnauthorized.mockClear();
 });
 
-const renewed = { status: 200, data: { access_token: "new-access", refresh_token: "new-refresh" } };
+const renewed = { status: 200, data: { code: "S200", message: "Success.", data: { accessToken: "new-access", refreshToken: "new-refresh" } } };
 const isRefresh = (c: InternalAxiosRequestConfig) => c.url?.endsWith("/api/v1/auth/refresh");
 
 describe("axios auth", () => {
@@ -54,7 +54,7 @@ describe("axios auth", () => {
     const res = await userApi.get("/profile");
     expect(res.data).toEqual({ ok: true });
     expect(onTokens).toHaveBeenCalledWith({ accessToken: "new-access", refreshToken: "new-refresh" });
-    expect(JSON.parse(net.calls.find(isRefresh)!.data)).toEqual({ refresh_token: "old-refresh" });
+    expect(JSON.parse(net.calls.find(isRefresh)!.data)).toEqual({ refreshToken: "old-refresh" });
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
@@ -108,5 +108,31 @@ describe("axios auth", () => {
     const net = fakeNetwork((c) => (isRefresh(c) ? renewed : c.headers.Authorization === "Bearer new-access" ? { status: 200 } : { status: 401 }));
     await userApi.get("/x");
     expect(net.calls.find(isRefresh)!.url).toBe(`${env.userApiUrl}/api/v1/auth/refresh`);
+  });
+});
+
+describe("response envelope", () => {
+  const pagination = { page: 2, pageSize: 10, totalPage: 3, totalCount: 21 };
+
+  it("hands hooks the data of a successful answer", async () => {
+    fakeNetwork(() => ({ status: 200, data: { code: "S200", message: "Success.", data: { id: "u1" } } }));
+    expect((await userApi.get("/x")).data).toEqual({ id: "u1" });
+  });
+
+  it("turns a paged answer into items + pagination", async () => {
+    fakeNetwork(() => ({ status: 200, data: { code: "S200", message: "Success.", data: [{ id: "a" }], pagination } }));
+    expect((await userApi.get("/x")).data).toEqual({ items: [{ id: "a" }], pagination });
+  });
+
+  it("leaves bodies that are not envelopes alone", () => {
+    expect(unwrap({ status: "ok" })).toEqual({ status: "ok" });
+    expect(unwrap(null)).toBeNull();
+    expect(unwrap([1, 2])).toEqual([1, 2]);
+  });
+
+  it("reads the message of a failed answer", async () => {
+    fakeNetwork(() => ({ status: 409, data: { code: "E409", message: "Skill name already exists", data: null } }));
+    const err = await userApi.get("/x").catch((e) => e);
+    expect(getApiErrorMessage(err)).toBe("Skill name already exists");
   });
 });

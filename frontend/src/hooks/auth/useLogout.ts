@@ -13,9 +13,9 @@ export const useLogout = () => {
   const navigate = useNavigate();
   return useCallback(() => {
     // Revoke on the server, but never make the user wait for (or fail on) it.
-    if (refreshToken) void userApi.post("/api/v1/auth/logout", { refresh_token: refreshToken }).catch(() => undefined);
+    if (refreshToken) void userApi.post("/api/v1/auth/logout", { refreshToken: refreshToken }).catch(() => undefined);
     dispatch(loggedOut());
     qc.clear(); // never keep one user's data around for the next
-    navigate(PATH.login, { replace: true });
+    navigate(PATH.LOGIN, { replace: true });
   }, [dispatch, qc, navigate, refreshToken]);
 };

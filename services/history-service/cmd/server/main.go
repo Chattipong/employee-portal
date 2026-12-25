@@ -15,6 +15,7 @@ import (
 
 	"github.com/employee-portal/history-service/internal/delivery/messaging"
 	"github.com/employee-portal/history-service/internal/delivery/rest"
+	"github.com/employee-portal/history-service/internal/delivery/worker"
 	"github.com/employee-portal/history-service/internal/infrastructure/config"
 	"github.com/employee-portal/history-service/internal/infrastructure/postgres"
 	"github.com/employee-portal/history-service/internal/infrastructure/security"
@@ -60,7 +61,8 @@ func run() error {
 
 	// use cases (application layer)
 	record := usecase.NewRecordEventUseCase(repo, ids)
-	get := usecase.NewGetHistoryUseCase(repo, time.Now, cfg.DefaultDays)
+	get := usecase.NewGetHistoryUseCase(repo, time.Now, cfg.RetentionDays)
+	purge := usecase.NewPurgeHistoryUseCase(repo, time.Now, cfg.RetentionDays)
 	verify := usecase.NewVerifyTokenUseCase(tokens)
 
 	// delivery: Kafka consumer
@@ -79,6 +81,9 @@ func run() error {
 	} else {
 		slog.Warn("KAFKA_BROKERS not set: history will not be recorded")
 	}
+
+	// delivery: retention job
+	go worker.RunPurge(ctx, purge, time.Hour)
 
 	// delivery: HTTP
 	h := rest.NewHistoryHandler(get)

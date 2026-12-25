@@ -21,7 +21,7 @@ type Config struct {
 	KafkaBrokers   string // empty disables the consumer
 	KafkaTopic     string
 	KafkaGroupID   string
-	DefaultDays    int
+	RetentionDays  int // history older than this is deleted
 }
 
 func Load() (Config, error) {
@@ -39,14 +39,14 @@ func Load() (Config, error) {
 	if len(c.JWTSecret) < minSecretLen {
 		return c, fmt.Errorf("JWT_SECRET is required and must be at least %d characters", minSecretLen)
 	}
-	d, err := strconv.Atoi(getenv("HISTORY_DEFAULT_DAYS", "7"))
+	d, err := strconv.Atoi(getenv("HISTORY_RETENTION_DAYS", "7"))
 	if err != nil {
-		return c, errors.New("HISTORY_DEFAULT_DAYS must be an integer")
+		return c, errors.New("HISTORY_RETENTION_DAYS must be an integer")
 	}
-	if err := domain.ValidateDefaultDays(d); err != nil {
-		return c, fmt.Errorf("HISTORY_DEFAULT_DAYS: %w", err)
+	if err := domain.ValidateRetentionDays(d); err != nil {
+		return c, fmt.Errorf("HISTORY_RETENTION_DAYS: %w", err)
 	}
-	c.DefaultDays = d
+	c.RetentionDays = d
 	for _, o := range strings.Split(getenv("ALLOWED_ORIGINS", "http://localhost:5173"), ",") {
 		if o = strings.TrimSpace(o); o != "" {
 			c.AllowedOrigins = append(c.AllowedOrigins, o)

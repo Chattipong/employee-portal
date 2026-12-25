@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import {
-  Alert,
   Button,
   InputBox,
   PasswordField,
@@ -16,7 +16,7 @@ import { LoginFormSchema } from "./FormSchema";
 export function LoginForm() {
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? PATH.home;
+  const from = (location.state as { from?: string } | null)?.from ?? PATH.HOME;
 
   const {
     register,
@@ -28,15 +28,12 @@ export function LoginForm() {
   const onSubmit = (values: LoginFormSchema) => {
     login.mutate(mapToRequest(values), {
       onSuccess: () => navigate(from, { replace: true }),
+      onError: (err) => toast.error(loginErrorMessage(err)),
     });
   };
 
   return (
     <>
-      {login.isError && (
-        <Alert variant="error">{loginErrorMessage(login.error)}</Alert>
-      )}
-
       <form
         className="flex flex-col gap-gutter-md"
         noValidate

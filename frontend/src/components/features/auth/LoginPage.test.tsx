@@ -4,6 +4,7 @@ import { Provider } from "react-redux";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { vi } from "vitest";
+import { toast } from "react-toastify";
 import { makeStore } from "@/store";
 import LoginPage from "@/pages/Login/LoginPage";
 import { GuestRoute, ProtectedRoute } from "@/routing/ProtectedRoute";
@@ -22,7 +23,7 @@ function setup(initial = "/login") {
               <Route path="/login" element={<LoginPage />} />
             </Route>
             <Route element={<ProtectedRoute />}>
-              <Route path="/" element={<h1>Home</h1>} />
+              <Route path="/profile" element={<h1>Home</h1>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -73,7 +74,7 @@ describe("Login", () => {
 
   it("signs in, stores the session and goes home", async () => {
     const token = makeToken();
-    const post = vi.spyOn(userApi, "post").mockResolvedValue({ data: { access_token: token, refresh_token: "refresh-1", token_type: "Bearer", expires_in: 900 } });
+    const post = vi.spyOn(userApi, "post").mockResolvedValue({ data: { accessToken: token, refreshToken: "refresh-1", tokenType: "Bearer", expiresIn: 900 } });
     const { user, store } = setup();
     await fill(user, "  somchai@example.com ", "secret");
     expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
@@ -83,18 +84,20 @@ describe("Login", () => {
   });
 
   it("shows the same message for a rejected login and keeps the user on the page", async () => {
-    vi.spyOn(userApi, "post").mockRejectedValue(Object.assign(new Error("x"), { isAxiosError: true, response: { status: 401, data: { error: "invalid credentials" } } }));
+    const error = vi.spyOn(toast, "error").mockImplementation(() => 0);
+    vi.spyOn(userApi, "post").mockRejectedValue(Object.assign(new Error("x"), { isAxiosError: true, response: { status: 401, data: { code: "E401", message: "invalid credentials", data: null } } }));
     const { user } = setup();
     await fill(user, "a@b.com", "wrong");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password");
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Invalid email or password"));
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
   });
 
   it("shows a generic message when the server is unreachable", async () => {
+    const error = vi.spyOn(toast, "error").mockImplementation(() => 0);
     vi.spyOn(userApi, "post").mockRejectedValue(new Error("Network Error"));
     const { user } = setup();
     await fill(user, "a@b.com", "pw");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong, please try again");
+    await waitFor(() => expect(error).toHaveBeenCalledWith("Something went wrong, please try again"));
   });
 
   it("disables the button and shows progress while signing in", async () => {
@@ -104,7 +107,7 @@ describe("Login", () => {
     await fill(user, "a@b.com", "pw");
     const btn = await screen.findByRole("button", { name: "Signing in..." });
     expect(btn).toBeDisabled();
-    resolve({ data: { access_token: makeToken(), refresh_token: "r", token_type: "Bearer", expires_in: 1 } });
+    resolve({ data: { accessToken: makeToken(), refreshToken: "r", tokenType: "Bearer", expiresIn: 1 } });
     await waitFor(() => expect(screen.getByRole("heading", { name: "Home" })).toBeInTheDocument());
   });
 
@@ -126,7 +129,7 @@ describe("Login", () => {
   });
 
   it("redirects anonymous visitors to login", () => {
-    setup("/");
+    setup("/profile");
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
   });
 });

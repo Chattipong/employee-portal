@@ -26,28 +26,28 @@ type stubProfiles struct {
 type getter struct{ *stubProfiles }
 type updater struct{ *stubProfiles }
 
-func (s getter) Execute(_ context.Context, c usecase.Identity) (*domain.Employee, error) {
+func (s getter) Execute(_ context.Context, c usecase.Identity) (*domain.User, error) {
 	s.caller = c
-	return &domain.Employee{ID: c.EmployeeID, FirstName: "Som"}, s.err
+	return &domain.User{ID: c.UserID, FirstName: "Som"}, s.err
 }
 
-func (s updater) Execute(_ context.Context, c usecase.Identity, _ domain.ContactUpdate) (*domain.Employee, error) {
+func (s updater) Execute(_ context.Context, c usecase.Identity, _ domain.ProfileUpdate) (*domain.User, error) {
 	s.calls++
 	s.caller = c
-	return &domain.Employee{ID: c.EmployeeID}, s.err
+	return &domain.User{ID: c.UserID}, s.err
 }
 
 type skills struct{ *stubProfiles }
 type photos struct{ *stubProfiles }
 
-func (s skills) Execute(_ context.Context, c usecase.Identity, ids []string) (*domain.Employee, error) {
+func (s skills) Execute(_ context.Context, c usecase.Identity, ids []string) (*domain.User, error) {
 	s.calls++
-	return &domain.Employee{ID: c.EmployeeID, SkillIDs: ids}, s.err
+	return &domain.User{ID: c.UserID, SkillIDs: ids}, s.err
 }
 
-func (s photos) Execute(_ context.Context, c usecase.Identity, data []byte) (*domain.Employee, error) {
+func (s photos) Execute(_ context.Context, c usecase.Identity, data []byte) (*domain.User, error) {
 	s.calls++
-	return &domain.Employee{ID: c.EmployeeID, PhotoURL: "profile-photos/e1/p.png"}, s.err
+	return &domain.User{ID: c.UserID, PhotoURL: "profile-photos/e1/p.png"}, s.err
 }
 
 type stubVerifier struct{}
@@ -56,7 +56,7 @@ func (stubVerifier) Execute(raw string) (*usecase.Identity, error) {
 	if raw != "good" {
 		return nil, domain.ErrInvalidToken
 	}
-	return &usecase.Identity{UserID: "u1", EmployeeID: "e1", Role: "employee"}, nil
+	return &usecase.Identity{UserID: "u1", Role: "employee"}, nil
 }
 
 func call(s *stubProfiles, method, body, authz string) *httptest.ResponseRecorder {
@@ -64,7 +64,7 @@ func call(s *stubProfiles, method, body, authz string) *httptest.ResponseRecorde
 }
 
 func callPath(s *stubProfiles, method, path, body, contentType, authz string) *httptest.ResponseRecorder {
-	r := NewRouter(NewProfileHandler(getter{s}, updater{s}, skills{s}, photos{s}, func(k string) string { return "http://x/files/" + k }, accountMe{}), NewAuthHandler(nil, nil, nil, nil, nil, 0), stubVerifier{}, nil, "")
+	r := NewRouter(NewProfileHandler(getter{s}, updater{s}, skills{s}, photos{s}, func(k string) string { return "http://x/files/" + k }), NewAuthHandler(nil, nil, nil, nil, nil, 0), stubVerifier{}, nil, "")
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -91,15 +91,15 @@ func TestAuthRequired(t *testing.T) {
 func TestGet(t *testing.T) {
 	s := &stubProfiles{}
 	rec := call(s, http.MethodGet, "", "Bearer good")
-	if rec.Code != 200 || s.caller.EmployeeID != "e1" || !strings.Contains(rec.Body.String(), `"skill_ids":[]`) {
+	if rec.Code != 200 || s.caller.UserID != "u1" || !strings.Contains(rec.Body.String(), `"skillIds":[]`) {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body)
 	}
 }
 
 func TestPatchRejectsReadOnlyAndUnknownFields(t *testing.T) {
 	bodies := []string{
-		`{"first_name":"X"}`, `{"last_name":"X"}`, `{"First_Name":"X"}`,
-		`{"address":"ok","first_name":"X"}`, `{"id":"e2","address":"x"}`, `{"employee_code":"X"}`,
+		`{"firstName":"X"}`, `{"lastName":"X"}`, `{"First_Name":"X"}`,
+		`{"address":"ok","firstName":"X"}`, `{"id":"e2","address":"x"}`, `{"employeeCode":"X"}`,
 		`{`, `{"address":"a"}{"address":"b"}`, `{"address":5}`,
 	}
 	for _, body := range bodies {
@@ -114,7 +114,7 @@ func TestPatchErrorMapping(t *testing.T) {
 	cases := map[int]error{
 		200: nil,
 		400: &domain.ValidationError{Field: "email", Message: "bad"},
-		404: domain.ErrEmployeeNotFound,
+		404: domain.ErrUserNotFound,
 		500: errors.New("secret detail"),
 	}
 	for status, err := range cases {
@@ -128,26 +128,26 @@ func TestPatchErrorMapping(t *testing.T) {
 func TestPutSkills(t *testing.T) {
 	const id = "a0000000-0000-0000-0000-000000000001"
 	s := &stubProfiles{}
-	rec := callPath(s, http.MethodPut, "/api/v1/profile/me/skills", `{"skill_ids":["`+id+`"]}`, "", "Bearer good")
+	rec := callPath(s, http.MethodPut, "/api/v1/profile/me/skills", `{"skillIds":["`+id+`"]}`, "", "Bearer good")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), id) {
 		t.Fatalf("status=%d %s", rec.Code, rec.Body)
 	}
-	if rec := callPath(s, http.MethodPut, "/api/v1/profile/me/skills", `{"skill_ids":[]}`, "", "Bearer good"); rec.Code != 200 {
+	if rec := callPath(s, http.MethodPut, "/api/v1/profile/me/skills", `{"skillIds":[]}`, "", "Bearer good"); rec.Code != 200 {
 		t.Fatalf("clearing skills: %d", rec.Code)
 	}
-	for _, body := range []string{`{}`, `{"skill_ids":null}`, `{"skill_ids":"x"}`, `{"skill_ids":[],"first_name":"X"}`, `{`} {
+	for _, body := range []string{`{}`, `{"skillIds":null}`, `{"skillIds":"x"}`, `{"skillIds":[],"firstName":"X"}`, `{`} {
 		if rec := callPath(&stubProfiles{}, http.MethodPut, "/api/v1/profile/me/skills", body, "", "Bearer good"); rec.Code != 400 {
 			t.Errorf("%s: status=%d", body, rec.Code)
 		}
 	}
 	errs := map[int]error{400: &domain.ValidationError{Field: "skill_ids", Message: "bad"}, 503: domain.ErrCatalogUnavailable}
 	for status, err := range errs {
-		rec := callPath(&stubProfiles{err: err}, http.MethodPut, "/api/v1/profile/me/skills", `{"skill_ids":[]}`, "", "Bearer good")
+		rec := callPath(&stubProfiles{err: err}, http.MethodPut, "/api/v1/profile/me/skills", `{"skillIds":[]}`, "", "Bearer good")
 		if rec.Code != status {
 			t.Errorf("want %d, got %d", status, rec.Code)
 		}
 	}
-	if rec := callPath(&stubProfiles{}, http.MethodPut, "/api/v1/profile/me/skills", `{"skill_ids":[]}`, "", ""); rec.Code != 401 {
+	if rec := callPath(&stubProfiles{}, http.MethodPut, "/api/v1/profile/me/skills", `{"skillIds":[]}`, "", ""); rec.Code != 401 {
 		t.Errorf("anonymous: %d", rec.Code)
 	}
 }
@@ -164,7 +164,7 @@ func multipartBody(field string, data []byte) (string, string) {
 func TestPutPhoto(t *testing.T) {
 	body, ct := multipartBody("photo", []byte("\x89PNG\r\n\x1a\nrest"))
 	rec := callPath(&stubProfiles{}, http.MethodPut, "/api/v1/profile/me/photo", body, ct, "Bearer good")
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"photo_url":"http://x/files/profile-photos/e1/p.png"`) {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"photoUrl":"http://x/files/profile-photos/e1/p.png"`) {
 		t.Fatalf("status=%d %s", rec.Code, rec.Body)
 	}
 	wrong, ct2 := multipartBody("avatar", []byte("x"))
@@ -185,11 +185,4 @@ func TestPutPhoto(t *testing.T) {
 	if rec := callPath(&stubProfiles{}, http.MethodPut, "/api/v1/profile/me/photo", body, ct, ""); rec.Code != 401 {
 		t.Errorf("anonymous: %d", rec.Code)
 	}
-}
-
-// accountMe supplies the account email shown on the profile.
-type accountMe struct{}
-
-func (accountMe) Execute(context.Context, usecase.Identity) (*domain.User, error) {
-	return &domain.User{Email: domain.MustEmail("somchai@example.com")}, nil
 }

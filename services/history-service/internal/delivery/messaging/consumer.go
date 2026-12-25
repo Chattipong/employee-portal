@@ -27,7 +27,7 @@ type Reader interface {
 type eventDTO struct {
 	EventID    string    `json:"event_id"`
 	EventType  string    `json:"event_type"`
-	EmployeeID string    `json:"employee_id"`
+	UserID     string    `json:"user_id"`
 	ChangedBy  string    `json:"changed_by"`
 	OccurredAt time.Time `json:"occurred_at"`
 	Changes    []struct {
@@ -61,7 +61,7 @@ func (c *Consumer) Handle(ctx context.Context, value []byte) error {
 	if err := json.Unmarshal(value, &dto); err != nil {
 		return err
 	}
-	ev := domain.Event{ID: dto.EventID, Type: dto.EventType, EmployeeID: dto.EmployeeID,
+	ev := domain.Event{ID: dto.EventID, Type: dto.EventType, UserID: dto.UserID,
 		ChangedBy: dto.ChangedBy, OccurredAt: dto.OccurredAt}
 	for _, ch := range dto.Changes {
 		ev.Changes = append(ev.Changes, domain.Change{Field: ch.Field, OldValue: ch.OldValue, NewValue: ch.NewValue})

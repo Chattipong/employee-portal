@@ -29,16 +29,16 @@ func DetectImage(data []byte) (Image, error) {
 }
 
 // ChangePhoto stores the new object key and returns the change (nil if same).
-func (e *Employee) ChangePhoto(key string) *FieldChange {
-	if key == e.PhotoURL {
+func (u *User) ChangePhoto(key string) *FieldChange {
+	if key == u.PhotoURL {
 		return nil
 	}
-	c := &FieldChange{Field: "photo_url", OldValue: e.PhotoURL, NewValue: key}
-	e.PhotoURL = key
+	c := &FieldChange{Field: "photo_url", OldValue: u.PhotoURL, NewValue: key}
+	u.PhotoURL = key
 	return c
 }
 
-// PhotoKey builds the object key: profile-photos/{employee_id}/{uuid}.{ext}
-func PhotoKey(employeeID, id string, img Image) string {
-	return fmt.Sprintf("profile-photos/%s/%s.%s", employeeID, id, img.Ext)
+// PhotoKey builds the object key: profile-photos/{user_id}/{uuid}.{ext}
+func PhotoKey(userID, id string, img Image) string {
+	return fmt.Sprintf("profile-photos/%s/%s.%s", userID, id, img.Ext)
 }

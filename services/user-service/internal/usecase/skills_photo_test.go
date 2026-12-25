@@ -25,7 +25,7 @@ func (f fakeCatalog) ListSkills(context.Context) ([]domain.Skill, error) { retur
 var goodCatalog = fakeCatalog{skills: []domain.Skill{{ID: sk1, Name: "Go", Active: true}, {ID: sk2, Name: "React", Active: true}, {ID: sk3, Name: "Old", Active: false}}}
 
 func skillRepo() *fakeRepo {
-	return &fakeRepo{employees: map[string]*domain.Employee{"e1": {ID: "e1", SkillIDs: []string{sk1}}}}
+	return &fakeRepo{users: map[string]*domain.User{"u1": {ID: "u1", SkillIDs: []string{sk1}}}}
 }
 
 func TestUpdateSkills(t *testing.T) {
@@ -81,13 +81,13 @@ func (f *fakeStorage) Delete(_ context.Context, key string) error { delete(f.fil
 var png = []byte("\x89PNG\r\n\x1a\ndata")
 
 func TestUploadPhoto(t *testing.T) {
-	r := &fakeRepo{employees: map[string]*domain.Employee{"e1": {ID: "e1", PhotoURL: "profile-photos/e1/old.png"}}}
-	st := &fakeStorage{files: map[string]bool{"profile-photos/e1/old.png": true}}
+	r := &fakeRepo{users: map[string]*domain.User{"u1": {ID: "u1", PhotoURL: "profile-photos/u1/old.png"}}}
+	st := &fakeStorage{files: map[string]bool{"profile-photos/u1/old.png": true}}
 	e, err := NewUploadPhotoUseCase(r, st, fixedID{}, func() time.Time { return at }).Execute(context.Background(), caller, png)
-	if err != nil || e.PhotoURL != "profile-photos/e1/evt-1.png" {
+	if err != nil || e.PhotoURL != "profile-photos/u1/evt-1.png" {
 		t.Fatalf("%+v %v", e, err)
 	}
-	if !st.files[e.PhotoURL] || st.files["profile-photos/e1/old.png"] {
+	if !st.files[e.PhotoURL] || st.files["profile-photos/u1/old.png"] {
 		t.Fatalf("new file stored and old one removed, files=%v", st.files)
 	}
 	if len(r.events) != 1 || r.events[0].Changes[0].Field != "photo_url" {
@@ -103,8 +103,8 @@ func TestUploadPhotoRejectsAndCleansUp(t *testing.T) {
 		t.Fatalf("non-image: %v files=%v", err, st.files)
 	}
 	// DB failure after upload: the new file must be removed
-	ghost := Identity{UserID: "u", EmployeeID: "ghost"}
-	if _, err := uc.Execute(context.Background(), ghost, png); !errors.Is(err, domain.ErrEmployeeNotFound) || len(st.files) != 0 {
+	ghost := Identity{UserID: "ghost"}
+	if _, err := uc.Execute(context.Background(), ghost, png); !errors.Is(err, domain.ErrUserNotFound) || len(st.files) != 0 {
 		t.Fatalf("orphan file left behind: %v files=%v", err, st.files)
 	}
 	broken := NewUploadPhotoUseCase(skillRepo(), &fakeStorage{files: map[string]bool{}, putErr: errors.New("disk full")}, fixedID{}, func() time.Time { return at })

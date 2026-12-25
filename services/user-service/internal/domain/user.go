@@ -19,14 +19,24 @@ var (
 	ErrInvalidRefreshToken = errors.New("invalid or expired refresh token")
 )
 
-// User is a sign-in account. Every user belongs to exactly one employee.
+// User is the aggregate root: one person, with the sign-in account, the employee
+// profile and the selected skills. Refresh tokens refer to it by id only; they
+// have their own lifecycle and repository. Empty profile strings mean "not set".
 type User struct {
 	ID           string
-	EmployeeID   string
+	EmployeeCode string
 	Email        Email // the one email of the account: sign-in and shown on the profile
 	PasswordHash string
 	Role         string
 	IsActive     bool
+	FirstName    string // read-only for the user
+	LastName     string // read-only for the user
+	MobilePhone  string
+	Address      string
+	PhotoURL     string   // object key, not a full URL
+	DepartmentID string   // catalog service reference
+	PositionID   string   // catalog service reference
+	SkillIDs     []string // catalog service references
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -44,6 +54,7 @@ func (u *User) ChangeEmail(to Email) (FieldChange, bool) {
 	return c, true
 }
 
+// UserRepository loads and saves whole User aggregates (skills included).
 type UserRepository interface {
 	FindByEmail(ctx context.Context, email string) (*User, error)
 	FindByID(ctx context.Context, id string) (*User, error)

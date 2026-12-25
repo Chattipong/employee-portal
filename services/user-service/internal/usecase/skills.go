@@ -12,18 +12,18 @@ type SkillCatalog interface {
 }
 
 type UpdateSkillsUseCase struct {
-	employees domain.EmployeeRepository
-	catalog   SkillCatalog
-	ids       IDGenerator
-	now       Clock
+	users   domain.UserRepository
+	catalog SkillCatalog
+	ids     IDGenerator
+	now     Clock
 }
 
-func NewUpdateSkillsUseCase(r domain.EmployeeRepository, c SkillCatalog, ids IDGenerator, now Clock) *UpdateSkillsUseCase {
-	return &UpdateSkillsUseCase{employees: r, catalog: c, ids: ids, now: now}
+func NewUpdateSkillsUseCase(r domain.UserRepository, c SkillCatalog, ids IDGenerator, now Clock) *UpdateSkillsUseCase {
+	return &UpdateSkillsUseCase{users: r, catalog: c, ids: ids, now: now}
 }
 
 // Execute replaces the caller's skill set.
-func (uc *UpdateSkillsUseCase) Execute(ctx context.Context, caller Identity, skillIDs []string) (*domain.Employee, error) {
+func (uc *UpdateSkillsUseCase) Execute(ctx context.Context, caller Identity, skillIDs []string) (*domain.User, error) {
 	ids, err := domain.NormalizeSkillIDs(skillIDs)
 	if err != nil {
 		return nil, err
@@ -37,11 +37,11 @@ func (uc *UpdateSkillsUseCase) Execute(ctx context.Context, caller Identity, ski
 	for _, s := range list {
 		catalog[s.ID] = s
 	}
-	return uc.employees.Update(ctx, caller.EmployeeID, func(e *domain.Employee) (*domain.Event, error) {
-		change, err := e.ReplaceSkills(ids, catalog)
+	return uc.users.Update(ctx, caller.UserID, func(u *domain.User) (*domain.Event, error) {
+		change, err := u.ReplaceSkills(ids, catalog)
 		if err != nil || change == nil {
 			return nil, err
 		}
-		return newEvent(uc.ids, uc.now, domain.EventSkillsUpdated, e, caller, *change), nil
+		return newEvent(uc.ids, uc.now, domain.EventSkillsUpdated, u, caller, *change), nil
 	})
 }

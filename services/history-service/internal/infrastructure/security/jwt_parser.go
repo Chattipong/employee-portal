@@ -13,8 +13,7 @@ import (
 const Issuer = "employee-portal-auth"
 
 type claims struct {
-	EmployeeID string `json:"employee_id"`
-	Role       string `json:"role"`
+	Role string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -35,8 +34,8 @@ func (p *JWTParser) Parse(raw string) (*usecase.Identity, error) {
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(p.now),
 	)
-	if err != nil || !tok.Valid || c.Subject == "" || c.EmployeeID == "" {
+	if err != nil || !tok.Valid || c.Subject == "" {
 		return nil, domain.ErrInvalidToken
 	}
-	return &usecase.Identity{UserID: c.Subject, EmployeeID: c.EmployeeID, Role: c.Role}, nil
+	return &usecase.Identity{UserID: c.Subject, Role: c.Role}, nil
 }

@@ -19,7 +19,14 @@ func NewRouter(h *CatalogHandler, verifier TokenVerifier, allowedOrigins []strin
 	v1.GET("/positions", h.ListPositions)
 
 	admin := v1.Group("", Authenticate(verifier), RequireRole(domain.RoleAdmin))
+	admin.GET("/admin/skills", h.ListSkillsPage)
 	admin.POST("/skills", h.CreateSkill)
 	admin.PATCH("/skills/:skillId", h.UpdateSkill)
+	admin.GET("/admin/departments", h.ListDepartmentsPage)
+	admin.POST("/departments", h.CreateDepartment)
+	admin.PATCH("/departments/:departmentId", h.UpdateDepartment)
+	admin.GET("/admin/positions", h.ListPositionsPage)
+	admin.POST("/positions", h.CreatePosition)
+	admin.PATCH("/positions/:positionId", h.UpdatePosition)
 	return r
 }

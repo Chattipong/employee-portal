@@ -7,8 +7,8 @@ import (
 )
 
 // ChangeEmailUseCase changes the account's email: the address used to sign in
-// and shown on the profile. It is a command on the User aggregate, so the
-// employee profile is not touched.
+// and shown on the profile. It is separate from the profile update because it
+// needs the current password.
 type ChangeEmailUseCase struct {
 	users  domain.UserRepository
 	hasher PasswordHasher
@@ -36,14 +36,6 @@ func (uc *ChangeEmailUseCase) Execute(ctx context.Context, caller Identity, newE
 		if !changed {
 			return nil, nil
 		}
-		now := uc.now().UTC()
-		return &domain.Event{
-			ID:         uc.ids.NewID(),
-			Type:       domain.EventUserEmailChange,
-			EmployeeID: u.EmployeeID, // History is keyed by employee
-			ChangedBy:  u.ID,
-			OccurredAt: now,
-			Changes:    []domain.FieldChange{change},
-		}, nil
+		return newEvent(uc.ids, uc.now, domain.EventUserEmailChange, u, caller, change), nil
 	})
 }

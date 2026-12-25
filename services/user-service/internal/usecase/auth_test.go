@@ -161,7 +161,7 @@ type seqIDs struct{ n int }
 func (s *seqIDs) NewID() string { s.n++; return "id" + strconv.Itoa(s.n) }
 
 func user(active bool) *domain.User {
-	return &domain.User{ID: "u1", EmployeeID: "e1", Email: domain.MustEmail("a@example.com"), PasswordHash: "hash(secret-pw)",
+	return &domain.User{ID: "u1", Email: domain.MustEmail("a@example.com"), PasswordHash: "hash(secret-pw)",
 		Role: domain.RoleEmployee, IsActive: active}
 }
 
@@ -331,7 +331,7 @@ func TestChangeEmail(t *testing.T) {
 	other.ID, other.Email = "u3", domain.MustEmail("taken@example.com")
 	e.users.byEmail["taken@example.com"] = other
 	uc := NewChangeEmailUseCase(e.users, fakeHasher{}, &seqIDs{}, func() time.Time { return t0 })
-	me := Identity{UserID: "u1", EmployeeID: "e1"}
+	me := Identity{UserID: "u1"}
 	ctx := context.Background()
 
 	u, err := uc.Execute(ctx, me, "  New@Example.com ", "secret-pw")
@@ -342,7 +342,7 @@ func TestChangeEmail(t *testing.T) {
 		t.Fatalf("want one event, got %d", len(e.users.events))
 	}
 	ev := e.users.events[0]
-	if ev.Type != domain.EventUserEmailChange || ev.EmployeeID != "e1" || ev.ChangedBy != "u1" || !ev.OccurredAt.Equal(t0) ||
+	if ev.Type != domain.EventUserEmailChange || ev.UserID != "u1" || ev.ChangedBy != "u1" || !ev.OccurredAt.Equal(t0) ||
 		len(ev.Changes) != 1 || ev.Changes[0] != (domain.FieldChange{Field: "email", OldValue: "a@example.com", NewValue: "new@example.com"}) {
 		t.Fatalf("unexpected event: %+v", ev)
 	}
@@ -357,7 +357,7 @@ func TestChangeEmail(t *testing.T) {
 }
 
 func TestChangeEmailRejects(t *testing.T) {
-	ctx, me := context.Background(), Identity{UserID: "u1", EmployeeID: "e1"}
+	ctx, me := context.Background(), Identity{UserID: "u1"}
 	other := user(true)
 	other.ID, other.Email = "u3", domain.MustEmail("taken@example.com")
 

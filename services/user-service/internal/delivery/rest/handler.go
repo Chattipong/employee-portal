@@ -22,19 +22,19 @@ const (
 )
 
 type ProfileGetter interface {
-	Execute(ctx context.Context, caller usecase.Identity) (*domain.Employee, error)
+	Execute(ctx context.Context, caller usecase.Identity) (*domain.User, error)
 }
 
 type ProfileUpdater interface {
-	Execute(ctx context.Context, caller usecase.Identity, in domain.ContactUpdate) (*domain.Employee, error)
+	Execute(ctx context.Context, caller usecase.Identity, in domain.ProfileUpdate) (*domain.User, error)
 }
 
 type SkillsUpdater interface {
-	Execute(ctx context.Context, caller usecase.Identity, skillIDs []string) (*domain.Employee, error)
+	Execute(ctx context.Context, caller usecase.Identity, skillIDs []string) (*domain.User, error)
 }
 
 type PhotoUploader interface {
-	Execute(ctx context.Context, caller usecase.Identity, data []byte) (*domain.Employee, error)
+	Execute(ctx context.Context, caller usecase.Identity, data []byte) (*domain.User, error)
 }
 
 type ProfileHandler struct {
@@ -43,11 +43,10 @@ type ProfileHandler struct {
 	skills   SkillsUpdater
 	photo    PhotoUploader
 	photoURL func(key string) string
-	me       MeGetter // supplies the account email for the read model
 }
 
-func NewProfileHandler(get ProfileGetter, update ProfileUpdater, skills SkillsUpdater, photo PhotoUploader, photoURL func(string) string, me MeGetter) *ProfileHandler {
-	return &ProfileHandler{get: get, update: update, skills: skills, photo: photo, photoURL: photoURL, me: me}
+func NewProfileHandler(get ProfileGetter, update ProfileUpdater, skills SkillsUpdater, photo PhotoUploader, photoURL func(string) string) *ProfileHandler {
+	return &ProfileHandler{get: get, update: update, skills: skills, photo: photo, photoURL: photoURL}
 }
 
 func (h *ProfileHandler) Get(c *gin.Context) {
@@ -55,8 +54,8 @@ func (h *ProfileHandler) Get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	e, err := h.get.Execute(c.Request.Context(), *id)
-	h.respond(c, *id, e, err)
+	u, err := h.get.Execute(c.Request.Context(), *id)
+	h.respond(c, u, err)
 }
 
 func (h *ProfileHandler) Patch(c *gin.Context) {
@@ -68,9 +67,10 @@ func (h *ProfileHandler) Patch(c *gin.Context) {
 	if !decodeStrict(c, &req) {
 		return
 	}
-	e, err := h.update.Execute(c.Request.Context(), *id,
-		domain.ContactUpdate{MobilePhone: req.MobilePhone, Address: req.Address})
-	h.respond(c, *id, e, err)
+	u, err := h.update.Execute(c.Request.Context(), *id,
+		domain.ProfileUpdate{MobilePhone: req.MobilePhone, Address: req.Address,
+			DepartmentID: req.DepartmentID, PositionID: req.PositionID})
+	h.respond(c, u, err)
 }
 
 func (h *ProfileHandler) PutSkills(c *gin.Context) {
@@ -83,11 +83,11 @@ func (h *ProfileHandler) PutSkills(c *gin.Context) {
 		return
 	}
 	if req.SkillIDs == nil {
-		c.JSON(http.StatusBadRequest, errorResponse{"skill_ids is required (use [] to clear)"})
+		respondError(c, http.StatusBadRequest, "skillIds is required (use [] to clear)")
 		return
 	}
-	e, err := h.skills.Execute(c.Request.Context(), *id, req.SkillIDs)
-	h.respond(c, *id, e, err)
+	u, err := h.skills.Execute(c.Request.Context(), *id, req.SkillIDs)
+	h.respond(c, u, err)
 }
 
 func (h *ProfileHandler) PutPhoto(c *gin.Context) {
@@ -100,26 +100,26 @@ func (h *ProfileHandler) PutPhoto(c *gin.Context) {
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			c.JSON(http.StatusRequestEntityTooLarge, errorResponse{"file must be at most 5 MB"})
+			respondError(c, http.StatusRequestEntityTooLarge, "file must be at most 5 MB")
 			return
 		}
-		c.JSON(http.StatusBadRequest, errorResponse{"multipart field \"photo\" is required"})
+		respondError(c, http.StatusBadRequest, "multipart field \"photo\" is required")
 		return
 	}
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, maxPhotoField+1))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, errorResponse{"could not read upload"})
+		respondError(c, http.StatusBadRequest, "could not read upload")
 		return
 	}
-	e, err := h.photo.Execute(c.Request.Context(), *id, data)
-	h.respond(c, *id, e, err)
+	u, err := h.photo.Execute(c.Request.Context(), *id, data)
+	h.respond(c, u, err)
 }
 
 func caller(c *gin.Context) (*usecase.Identity, bool) {
 	id, ok := IdentityFrom(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+		respondError(c, http.StatusUnauthorized, "unauthenticated")
 	}
 	return id, ok
 }
@@ -138,37 +138,31 @@ func decodeStrict(c *gin.Context, v any) bool {
 		return true
 	}
 	if field, found := strings.CutPrefix(err.Error(), "json: unknown field "); found {
-		c.JSON(http.StatusBadRequest, errorResponse{"field " + strings.Trim(field, `"`) + " cannot be updated"})
+		respondError(c, http.StatusBadRequest, "field "+strings.Trim(field, `"`)+" cannot be updated")
 	} else {
-		c.JSON(http.StatusBadRequest, errorResponse{"invalid request body"})
+		respondError(c, http.StatusBadRequest, "invalid request body")
 	}
 	return false
 }
 
-func (h *ProfileHandler) respond(c *gin.Context, id usecase.Identity, e *domain.Employee, err error) {
+func (h *ProfileHandler) respond(c *gin.Context, u *domain.User, err error) {
 	var invalid *domain.ValidationError
 	switch {
 	case err == nil:
-		u, uerr := h.me.Execute(c.Request.Context(), id)
-		if uerr != nil {
-			slog.Error("profile: reading account email failed", "err", uerr)
-			c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
-			return
-		}
 		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusOK, toProfile(e, u.Email.String(), h.photoURL))
+		respond(c, http.StatusOK, toProfile(u, h.photoURL))
 	case errors.As(err, &invalid):
-		c.JSON(http.StatusBadRequest, errorResponse{invalid.Error()})
+		respondError(c, http.StatusBadRequest, invalid.Error())
 	case errors.Is(err, domain.ErrNoChanges):
-		c.JSON(http.StatusBadRequest, errorResponse{err.Error()})
-	case errors.Is(err, domain.ErrEmployeeNotFound):
-		c.JSON(http.StatusNotFound, errorResponse{err.Error()})
+		respondError(c, http.StatusBadRequest, err.Error())
+	case errors.Is(err, domain.ErrUserNotFound):
+		respondError(c, http.StatusNotFound, err.Error())
 	case errors.Is(err, domain.ErrCatalogUnavailable):
 		slog.Error("catalog unavailable", "err", err)
-		c.JSON(http.StatusServiceUnavailable, errorResponse{"skill catalog is unavailable, try again later"})
+		respondError(c, http.StatusServiceUnavailable, "catalog is unavailable, try again later")
 	default:
 		slog.Error("profile request failed", "err", err)
-		c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+		respondError(c, http.StatusInternalServerError, "internal server error")
 	}
 }
 

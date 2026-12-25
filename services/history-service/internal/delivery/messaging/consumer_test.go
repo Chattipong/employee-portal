@@ -12,7 +12,7 @@ import (
 )
 
 const goodJSON = `{"event_id":"11111111-1111-1111-1111-111111111111","event_type":"EmployeeProfileUpdated",
- "employee_id":"e0000000-0000-0000-0000-000000000001","changed_by":"c0000000-0000-0000-0000-000000000001",
+ "user_id":"e0000000-0000-0000-0000-000000000001","changed_by":"c0000000-0000-0000-0000-000000000001",
  "occurred_at":"2026-12-24T12:41:35.583008Z",
  "changes":[{"field":"mobile_phone","old_value":"0811111111","new_value":"0899999999"}]}`
 

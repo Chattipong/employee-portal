@@ -38,25 +38,24 @@ type loginRequest struct {
 
 type changeEmailRequest struct {
 	Email           string `json:"email" binding:"required"`
-	CurrentPassword string `json:"current_password" binding:"required"`
+	CurrentPassword string `json:"currentPassword" binding:"required"`
 }
 
 type refreshRequest struct {
-	RefreshToken string `json:"refresh_token" binding:"required"`
+	RefreshToken string `json:"refreshToken" binding:"required"`
 }
 
 type sessionResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int    `json:"expires_in"`
+	AccessToken  string `json:"accessToken"`
+	RefreshToken string `json:"refreshToken"`
+	TokenType    string `json:"tokenType"`
+	ExpiresIn    int    `json:"expiresIn"`
 }
 
 type meResponse struct {
-	UserID     string `json:"user_id"`
-	EmployeeID string `json:"employee_id"`
-	Role       string `json:"role"`
-	Email      string `json:"email"` // sign-in email (not the editable contact email)
+	UserID string `json:"userId"`
+	Role   string `json:"role"`
+	Email  string `json:"email"` // sign-in email (not the editable contact email)
 }
 
 type AuthHandler struct {
@@ -75,13 +74,13 @@ func NewAuthHandler(l Loginer, r Refresher, lo Logouter, me MeGetter, ce EmailCh
 func (h *AuthHandler) respond(c *gin.Context, s *usecase.Session, err error, unauthorized error) {
 	switch {
 	case errors.Is(err, unauthorized):
-		c.JSON(http.StatusUnauthorized, errorResponse{unauthorized.Error()})
+		respondError(c, http.StatusUnauthorized, unauthorized.Error())
 	case err != nil:
 		slog.Error("auth request failed", "err", err)
-		c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+		respondError(c, http.StatusInternalServerError, "internal server error")
 	default:
 		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusOK, sessionResponse{AccessToken: s.AccessToken, RefreshToken: s.RefreshToken,
+		respond(c, http.StatusOK, sessionResponse{AccessToken: s.AccessToken, RefreshToken: s.RefreshToken,
 			TokenType: "Bearer", ExpiresIn: h.ttlSeconds})
 	}
 }
@@ -90,7 +89,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
 	var req loginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, errorResponse{"email and password are required"})
+		respondError(c, http.StatusBadRequest, "email and password are required")
 		return
 	}
 	s, err := h.login.Execute(c.Request.Context(), req.Email, req.Password)
@@ -101,7 +100,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
 	var req refreshRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, errorResponse{"refresh_token is required"})
+		respondError(c, http.StatusBadRequest, "refreshToken is required")
 		return
 	}
 	s, err := h.refresh.Execute(c.Request.Context(), req.RefreshToken)
@@ -115,7 +114,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	_ = c.ShouldBindJSON(&req)
 	if err := h.logout.Execute(c.Request.Context(), req.RefreshToken); err != nil {
 		slog.Error("logout failed", "err", err)
-		c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+		respondError(c, http.StatusInternalServerError, "internal server error")
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -124,21 +123,21 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 func (h *AuthHandler) Me(c *gin.Context) {
 	id, ok := IdentityFrom(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+		respondError(c, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
 	u, err := h.me.Execute(c.Request.Context(), *id)
 	if errors.Is(err, domain.ErrUserNotFound) {
-		c.JSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+		respondError(c, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
 	if err != nil {
 		slog.Error("me failed", "err", err)
-		c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+		respondError(c, http.StatusInternalServerError, "internal server error")
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, meResponse{UserID: u.ID, EmployeeID: u.EmployeeID, Role: u.Role, Email: u.Email.String()})
+	respond(c, http.StatusOK, meResponse{UserID: u.ID, Role: u.Role, Email: u.Email.String()})
 }
 
 // ChangeEmail changes the sign-in email (also the email shown on the profile).
@@ -147,31 +146,31 @@ func (h *AuthHandler) Me(c *gin.Context) {
 func (h *AuthHandler) ChangeEmail(c *gin.Context) {
 	id, ok := IdentityFrom(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+		respondError(c, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
 	var req changeEmailRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, errorResponse{"email and current_password are required"})
+		respondError(c, http.StatusBadRequest, "email and currentPassword are required")
 		return
 	}
 	u, err := h.changeMail.Execute(c.Request.Context(), *id, req.Email, req.CurrentPassword)
 	var invalid *domain.ValidationError
 	switch {
 	case errors.As(err, &invalid):
-		c.JSON(http.StatusBadRequest, errorResponse{invalid.Error()})
+		respondError(c, http.StatusBadRequest, invalid.Error())
 	case errors.Is(err, domain.ErrIncorrectPassword):
-		c.JSON(http.StatusForbidden, errorResponse{err.Error()})
+		respondError(c, http.StatusForbidden, err.Error())
 	case errors.Is(err, domain.ErrEmailTaken):
-		c.JSON(http.StatusConflict, errorResponse{err.Error()})
+		respondError(c, http.StatusConflict, err.Error())
 	case errors.Is(err, domain.ErrUserNotFound):
-		c.JSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+		respondError(c, http.StatusUnauthorized, "unauthenticated")
 	case err != nil:
 		slog.Error("change email failed", "err", err)
-		c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+		respondError(c, http.StatusInternalServerError, "internal server error")
 	default:
 		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusOK, meResponse{UserID: u.ID, EmployeeID: u.EmployeeID, Role: u.Role, Email: u.Email.String()})
+		respond(c, http.StatusOK, meResponse{UserID: u.ID, Role: u.Role, Email: u.Email.String()})
 	}
 }

@@ -118,7 +118,7 @@ services:
       KAFKA_BROKERS: kafka:19092
       KAFKA_TOPIC: employee.profile.updated
       KAFKA_GROUP_ID: history-service
-      HISTORY_DEFAULT_DAYS: ${HISTORY_DEFAULT_DAYS:-7}
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-7}
     ports:
       - "${HISTORY_PORT:-8084}:8084"
 

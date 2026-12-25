@@ -14,7 +14,7 @@ import (
 )
 
 type HistoryGetter interface {
-	Execute(ctx context.Context, caller usecase.Identity, rawDays string) (*usecase.HistoryResult, error)
+	Execute(ctx context.Context, caller usecase.Identity, rawPage, rawSize string) (*usecase.HistoryResult, error)
 }
 
 type HistoryHandler struct{ get HistoryGetter }
@@ -23,21 +23,11 @@ func NewHistoryHandler(g HistoryGetter) *HistoryHandler { return &HistoryHandler
 
 type itemResponse struct {
 	ID        string    `json:"id"`
-	FieldName string    `json:"field_name"`
-	OldValue  *string   `json:"old_value"`
-	NewValue  *string   `json:"new_value"`
-	ChangedBy string    `json:"changed_by"`
-	ChangedAt time.Time `json:"changed_at"`
-}
-
-type historyResponse struct {
-	Days  int            `json:"days"`
-	From  time.Time      `json:"from"`
-	Items []itemResponse `json:"items"`
-}
-
-type errorResponse struct {
-	Error string `json:"error"`
+	FieldName string    `json:"fieldName"`
+	OldValue  *string   `json:"oldValue"`
+	NewValue  *string   `json:"newValue"`
+	ChangedBy string    `json:"changedBy"`
+	ChangedAt time.Time `json:"changedAt"`
 }
 
 func nullable(s string) *string {
@@ -50,18 +40,18 @@ func nullable(s string) *string {
 func (h *HistoryHandler) Get(c *gin.Context) {
 	id, ok := IdentityFrom(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+		respondError(c, http.StatusUnauthorized, "unauthenticated")
 		return
 	}
-	res, err := h.get.Execute(c.Request.Context(), *id, c.Query("days"))
+	res, err := h.get.Execute(c.Request.Context(), *id, c.Query("page"), c.Query("pageSize"))
 	var invalid *domain.ValidationError
 	switch {
 	case errors.As(err, &invalid):
-		c.JSON(http.StatusBadRequest, errorResponse{invalid.Error()})
+		respondError(c, http.StatusBadRequest, invalid.Error())
 		return
 	case err != nil:
 		slog.Error("history request failed", "err", err)
-		c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+		respondError(c, http.StatusInternalServerError, "internal server error")
 		return
 	}
 	items := make([]itemResponse, len(res.Entries)) // never null in JSON
@@ -70,7 +60,7 @@ func (h *HistoryHandler) Get(c *gin.Context) {
 			NewValue: nullable(e.NewValue), ChangedBy: e.ChangedBy, ChangedAt: e.ChangedAt}
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, historyResponse{Days: res.Days, From: res.From, Items: items})
+	respondPage(c, items, res.Page.Number, res.Page.Size, res.Total)
 }
 
 func Health(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }

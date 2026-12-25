@@ -39,7 +39,7 @@ func TestNormalizeSkillIDs(t *testing.T) {
 }
 
 func TestReplaceSkills(t *testing.T) {
-	e := &Employee{SkillIDs: []string{s1}}
+	e := &User{SkillIDs: []string{s1}}
 	c, err := e.ReplaceSkills([]string{s1, s2}, cat)
 	if err != nil || c == nil || c.Field != "skills" || c.OldValue != "Go" || c.NewValue != "Go, React" {
 		t.Fatalf("add: %+v %v", c, err)
@@ -58,11 +58,11 @@ func TestReplaceSkills(t *testing.T) {
 		t.Fatalf("failed updates must not mutate: %v", e.SkillIDs)
 	}
 	// an already-held skill stays even after the catalog deactivates it
-	holder := &Employee{SkillIDs: []string{s3}}
+	holder := &User{SkillIDs: []string{s3}}
 	if c, err := holder.ReplaceSkills([]string{s3, s1}, cat); err != nil || c == nil {
 		t.Fatalf("keep deactivated skill: %+v %v", c, err)
 	}
-	clear := &Employee{SkillIDs: []string{s1}}
+	clear := &User{SkillIDs: []string{s1}}
 	if c, err := clear.ReplaceSkills([]string{}, cat); err != nil || c == nil || c.NewValue != "" {
 		t.Fatalf("clear: %+v %v", c, err)
 	}
@@ -93,7 +93,7 @@ func TestDetectImage(t *testing.T) {
 }
 
 func TestChangePhotoAndKey(t *testing.T) {
-	e := &Employee{PhotoURL: "old"}
+	e := &User{PhotoURL: "old"}
 	if c := e.ChangePhoto("old"); c != nil {
 		t.Fatal("same key is a no-op")
 	}

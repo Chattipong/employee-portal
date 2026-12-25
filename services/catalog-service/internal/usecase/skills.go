@@ -16,6 +16,24 @@ func (uc *ListSkillsUseCase) Execute(ctx context.Context, includeInactive bool) 
 	return uc.skills.List(ctx, includeInactive)
 }
 
+type ListSkillsPageUseCase struct{ skills domain.SkillRepository }
+
+func NewListSkillsPageUseCase(r domain.SkillRepository) *ListSkillsPageUseCase {
+	return &ListSkillsPageUseCase{skills: r}
+}
+
+// Execute returns every skill, newest first, one page at a time (admin screen).
+func (uc *ListSkillsPageUseCase) Execute(ctx context.Context, page, pageSize int) (*domain.SkillPage, error) {
+	if err := domain.ValidatePaging(page, pageSize); err != nil {
+		return nil, err
+	}
+	items, total, err := uc.skills.ListPage(ctx, (page-1)*pageSize, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.SkillPage{Items: items, Total: total, Page: page, PageSize: pageSize}, nil
+}
+
 type CreateSkillUseCase struct {
 	skills domain.SkillRepository
 	ids    IDGenerator

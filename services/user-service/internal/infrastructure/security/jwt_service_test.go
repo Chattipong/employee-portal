@@ -11,7 +11,7 @@ import (
 
 const secret = "test-secret-at-least-16-chars"
 
-var ident = usecase.Identity{UserID: "user-1", EmployeeID: "emp-1", Role: "employee"}
+var ident = usecase.Identity{UserID: "user-1", Role: "employee"}
 
 func TestIssueAndParse(t *testing.T) {
 	s := NewJWTService(secret, time.Hour)
@@ -40,19 +40,19 @@ func TestParseRejects(t *testing.T) {
 	expired.now = func() time.Time { return time.Now().Add(-2 * time.Hour) }
 	expiredTok, _ := expired.Issue(ident)
 
-	none, _ := jwt.NewWithClaims(jwt.SigningMethodNone, claims{EmployeeID: "e", Role: "admin",
+	none, _ := jwt.NewWithClaims(jwt.SigningMethodNone, claims{Role: "admin",
 		RegisteredClaims: jwt.RegisteredClaims{Issuer: Issuer, Subject: "u", ExpiresAt: exp}}).
 		SignedString(jwt.UnsafeAllowNoneSignatureType)
 	otherSecret, _ := NewJWTService("another-secret-16-chars-x", time.Hour).Issue(ident)
 
 	tests := map[string]string{
-		"expired":        expiredTok,
-		"wrong secret":   otherSecret,
-		"garbage":        "not.a.jwt",
-		"alg none":       none,
-		"wrong issuer":   sign(claims{EmployeeID: "e", RegisteredClaims: jwt.RegisteredClaims{Issuer: "x", Subject: "u", ExpiresAt: exp}}, []byte(secret)),
-		"missing expiry": sign(claims{EmployeeID: "e", RegisteredClaims: jwt.RegisteredClaims{Issuer: Issuer, Subject: "u"}}, []byte(secret)),
-		"missing emp id": sign(claims{RegisteredClaims: jwt.RegisteredClaims{Issuer: Issuer, Subject: "u", ExpiresAt: exp}}, []byte(secret)),
+		"expired":         expiredTok,
+		"wrong secret":    otherSecret,
+		"garbage":         "not.a.jwt",
+		"alg none":        none,
+		"wrong issuer":    sign(claims{RegisteredClaims: jwt.RegisteredClaims{Issuer: "x", Subject: "u", ExpiresAt: exp}}, []byte(secret)),
+		"missing expiry":  sign(claims{RegisteredClaims: jwt.RegisteredClaims{Issuer: Issuer, Subject: "u"}}, []byte(secret)),
+		"missing subject": sign(claims{RegisteredClaims: jwt.RegisteredClaims{Issuer: Issuer, ExpiresAt: exp}}, []byte(secret)),
 	}
 	for name, raw := range tests {
 		t.Run(name, func(t *testing.T) {

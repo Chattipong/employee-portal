@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/employee-portal/catalog-service/internal/domain"
@@ -20,6 +21,9 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 
 type SkillLister interface {
 	Execute(ctx context.Context, includeInactive bool) ([]domain.Skill, error)
+}
+type SkillPageLister interface {
+	Execute(ctx context.Context, page, pageSize int) (*domain.SkillPage, error)
 }
 type SkillCreator interface {
 	Execute(ctx context.Context, name, description string) (*domain.Skill, error)
@@ -36,14 +40,16 @@ type PositionLister interface {
 
 type CatalogHandler struct {
 	listSkills  SkillLister
+	skillPages  SkillPageLister
 	createSkill SkillCreator
 	updateSkill SkillUpdater
 	listDepts   DepartmentLister
 	listPos     PositionLister
+	org         OrgAdmin
 }
 
-func NewCatalogHandler(ls SkillLister, cs SkillCreator, us SkillUpdater, ld DepartmentLister, lp PositionLister) *CatalogHandler {
-	return &CatalogHandler{ls, cs, us, ld, lp}
+func NewCatalogHandler(ls SkillLister, sp SkillPageLister, cs SkillCreator, us SkillUpdater, ld DepartmentLister, lp PositionLister, org OrgAdmin) *CatalogHandler {
+	return &CatalogHandler{ls, sp, cs, us, ld, lp, org}
 }
 
 // includeInactive parses ?include_inactive (default false); invalid -> 400.
@@ -54,7 +60,7 @@ func includeInactive(c *gin.Context) (bool, bool) {
 	case "true", "1":
 		return true, true
 	}
-	c.JSON(http.StatusBadRequest, errorResponse{"include_inactive: must be true or false"})
+	respondError(c, http.StatusBadRequest, "include_inactive: must be true or false")
 	return false, false
 }
 
@@ -68,7 +74,39 @@ func (h *CatalogHandler) ListSkills(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toSkills(list))
+	respond(c, http.StatusOK, toSkills(list))
+}
+
+// intQuery reads an optional integer query parameter; a malformed one is a 400.
+func intQuery(c *gin.Context, name string, def int) (int, bool) {
+	raw := c.Query(name)
+	if raw == "" {
+		return def, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		respondError(c, http.StatusBadRequest, name+": must be a number")
+		return 0, false
+	}
+	return n, true
+}
+
+// ListSkillsPage is the admin view: all skills, inactive included, newest first.
+func (h *CatalogHandler) ListSkillsPage(c *gin.Context) {
+	page, ok := intQuery(c, "page", 1)
+	if !ok {
+		return
+	}
+	size, ok := intQuery(c, "pageSize", domain.DefaultPageSize)
+	if !ok {
+		return
+	}
+	res, err := h.skillPages.Execute(c.Request.Context(), page, size)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	respondPage(c, toSkills(res.Items), res.Page, res.PageSize, res.Total)
 }
 
 func (h *CatalogHandler) CreateSkill(c *gin.Context) {
@@ -85,13 +123,13 @@ func (h *CatalogHandler) CreateSkill(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, toSkill(*s))
+	respond(c, http.StatusCreated, toSkill(*s))
 }
 
 func (h *CatalogHandler) UpdateSkill(c *gin.Context) {
 	id := c.Param("skillId")
 	if !uuidPattern.MatchString(id) {
-		c.JSON(http.StatusBadRequest, errorResponse{"skillId: must be a valid id"})
+		respondError(c, http.StatusBadRequest, "skillId: must be a valid id")
 		return
 	}
 	var req updateSkillRequest
@@ -104,7 +142,7 @@ func (h *CatalogHandler) UpdateSkill(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toSkill(*s))
+	respond(c, http.StatusOK, toSkill(*s))
 }
 
 func (h *CatalogHandler) ListDepartments(c *gin.Context) {
@@ -117,7 +155,7 @@ func (h *CatalogHandler) ListDepartments(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toDepartments(list))
+	respond(c, http.StatusOK, toDepartments(list))
 }
 
 func (h *CatalogHandler) ListPositions(c *gin.Context) {
@@ -127,7 +165,7 @@ func (h *CatalogHandler) ListPositions(c *gin.Context) {
 	}
 	dept := strings.ToLower(c.Query("department_id"))
 	if dept != "" && !uuidPattern.MatchString(dept) {
-		c.JSON(http.StatusBadRequest, errorResponse{"department_id: must be a valid id"})
+		respondError(c, http.StatusBadRequest, "department_id: must be a valid id")
 		return
 	}
 	list, err := h.listPos.Execute(c.Request.Context(), dept, inc)
@@ -135,7 +173,7 @@ func (h *CatalogHandler) ListPositions(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, toPositions(list))
+	respond(c, http.StatusOK, toPositions(list))
 }
 
 func decodeStrict(c *gin.Context, v any) bool {
@@ -151,9 +189,9 @@ func decodeStrict(c *gin.Context, v any) bool {
 		return true
 	}
 	if field, found := strings.CutPrefix(err.Error(), "json: unknown field "); found {
-		c.JSON(http.StatusBadRequest, errorResponse{"field " + strings.Trim(field, `"`) + " is not allowed"})
+		respondError(c, http.StatusBadRequest, "field "+strings.Trim(field, `"`)+" is not allowed")
 	} else {
-		c.JSON(http.StatusBadRequest, errorResponse{"invalid request body"})
+		respondError(c, http.StatusBadRequest, "invalid request body")
 	}
 	return false
 }
@@ -162,14 +200,14 @@ func fail(c *gin.Context, err error) {
 	var invalid *domain.ValidationError
 	switch {
 	case errors.As(err, &invalid):
-		c.JSON(http.StatusBadRequest, errorResponse{invalid.Error()})
+		respondError(c, http.StatusBadRequest, invalid.Error())
 	case errors.Is(err, domain.ErrNotFound):
-		c.JSON(http.StatusNotFound, errorResponse{"skill not found"})
+		respondError(c, http.StatusNotFound, "not found")
 	case errors.Is(err, domain.ErrConflict):
-		c.JSON(http.StatusConflict, errorResponse{domain.ErrConflict.Error()})
+		respondError(c, http.StatusConflict, domain.ErrConflict.Error())
 	default:
 		slog.Error("request failed", "err", err)
-		c.JSON(http.StatusInternalServerError, errorResponse{"internal server error"})
+		respondError(c, http.StatusInternalServerError, "internal server error")
 	}
 }
 

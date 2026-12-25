@@ -23,6 +23,19 @@ func (f *fakeRepo) List(_ context.Context, inc bool) ([]domain.Skill, error) {
 	return out, nil
 }
 
+// newest first, like the real repository: the last skill added comes first
+func (f *fakeRepo) ListPage(_ context.Context, offset, limit int) ([]domain.Skill, int, error) {
+	var all []domain.Skill
+	for i := len(f.skills) - 1; i >= 0; i-- {
+		all = append(all, f.skills[i])
+	}
+	if offset > len(all) {
+		offset = len(all)
+	}
+	end := min(offset+limit, len(all))
+	return all[offset:end], len(all), nil
+}
+
 func (f *fakeRepo) Create(_ context.Context, s *domain.Skill) error {
 	for _, e := range f.skills {
 		if strings.EqualFold(e.Name, s.Name) {
@@ -91,5 +104,28 @@ func TestUpdateSkill(t *testing.T) {
 	var v *domain.ValidationError
 	if _, err := uc.Execute(context.Background(), "a", domain.SkillUpdate{}); !errors.As(err, &v) {
 		t.Fatalf("empty update: %v", err)
+	}
+}
+
+func TestListSkillsPage(t *testing.T) {
+	r := &fakeRepo{skills: []domain.Skill{
+		{ID: "1", Name: "A"}, {ID: "2", Name: "B", IsActive: true}, {ID: "3", Name: "C"}, {ID: "4", Name: "D", IsActive: true}, {ID: "5", Name: "E"},
+	}}
+	uc := NewListSkillsPageUseCase(r)
+	p, err := uc.Execute(context.Background(), 1, 2)
+	if err != nil || p.Total != 5 || p.Page != 1 || p.PageSize != 2 || len(p.Items) != 2 || p.Items[0].ID != "5" || p.Items[1].ID != "4" {
+		t.Fatalf("page 1 (newest first, inactive included): %+v %v", p, err)
+	}
+	if p, _ = uc.Execute(context.Background(), 3, 2); len(p.Items) != 1 || p.Items[0].ID != "1" {
+		t.Fatalf("last page: %+v", p)
+	}
+	if p, _ = uc.Execute(context.Background(), 9, 2); len(p.Items) != 0 || p.Total != 5 {
+		t.Fatalf("past the end: %+v", p)
+	}
+	var v *domain.ValidationError
+	for _, c := range [][2]int{{0, 10}, {-1, 10}, {1, 0}, {1, domain.MaxPageSize + 1}} {
+		if _, err := uc.Execute(context.Background(), c[0], c[1]); !errors.As(err, &v) {
+			t.Errorf("page=%d size=%d: want a validation error, got %v", c[0], c[1], err)
+		}
 	}
 }

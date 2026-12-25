@@ -45,6 +45,7 @@ export default {
       },
       fontSize: {
         "display-lg": ["36px", { lineHeight: "44px", letterSpacing: "-0.5px", fontWeight: "400" }],
+        "headline-lg-mobile": ["22px", { lineHeight: "28px", letterSpacing: "0px", fontWeight: "400" }],
         "headline-lg": ["28px", { lineHeight: "36px", letterSpacing: "-0.25px", fontWeight: "400" }],
         "headline-md": ["22px", { lineHeight: "28px", letterSpacing: "0px", fontWeight: "400" }],
         "title-lg": ["18px", { lineHeight: "26px", letterSpacing: "0px", fontWeight: "600" }],

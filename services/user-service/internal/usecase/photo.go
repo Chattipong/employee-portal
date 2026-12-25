@@ -14,35 +14,35 @@ type ObjectStorage interface {
 }
 
 type UploadPhotoUseCase struct {
-	employees domain.EmployeeRepository
-	storage   ObjectStorage
-	ids       IDGenerator
-	now       Clock
+	users   domain.UserRepository
+	storage ObjectStorage
+	ids     IDGenerator
+	now     Clock
 }
 
-func NewUploadPhotoUseCase(r domain.EmployeeRepository, s ObjectStorage, ids IDGenerator, now Clock) *UploadPhotoUseCase {
-	return &UploadPhotoUseCase{employees: r, storage: s, ids: ids, now: now}
+func NewUploadPhotoUseCase(r domain.UserRepository, s ObjectStorage, ids IDGenerator, now Clock) *UploadPhotoUseCase {
+	return &UploadPhotoUseCase{users: r, storage: s, ids: ids, now: now}
 }
 
 // Execute validates and stores the photo, then points the profile at it.
-func (uc *UploadPhotoUseCase) Execute(ctx context.Context, caller Identity, data []byte) (*domain.Employee, error) {
+func (uc *UploadPhotoUseCase) Execute(ctx context.Context, caller Identity, data []byte) (*domain.User, error) {
 	img, err := domain.DetectImage(data)
 	if err != nil {
 		return nil, err
 	}
-	key := domain.PhotoKey(caller.EmployeeID, uc.ids.NewID(), img)
+	key := domain.PhotoKey(caller.UserID, uc.ids.NewID(), img)
 	if err := uc.storage.Put(ctx, key, data, img.ContentType); err != nil {
 		return nil, err
 	}
 
 	var oldKey string
-	e, err := uc.employees.Update(ctx, caller.EmployeeID, func(e *domain.Employee) (*domain.Event, error) {
-		oldKey = e.PhotoURL
-		change := e.ChangePhoto(key)
+	u, err := uc.users.Update(ctx, caller.UserID, func(u *domain.User) (*domain.Event, error) {
+		oldKey = u.PhotoURL
+		change := u.ChangePhoto(key)
 		if change == nil {
 			return nil, nil
 		}
-		return newEvent(uc.ids, uc.now, domain.EventProfileUpdated, e, caller, *change), nil
+		return newEvent(uc.ids, uc.now, domain.EventProfileUpdated, u, caller, *change), nil
 	})
 	if err != nil {
 		cleanup(ctx, uc.storage, key) // do not leave orphan files behind
@@ -51,7 +51,7 @@ func (uc *UploadPhotoUseCase) Execute(ctx context.Context, caller Identity, data
 	if oldKey != "" && oldKey != key {
 		cleanup(ctx, uc.storage, oldKey)
 	}
-	return e, nil
+	return u, nil
 }
 
 func cleanup(ctx context.Context, s ObjectStorage, key string) {

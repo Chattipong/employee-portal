@@ -55,7 +55,6 @@ func run() error {
 	}
 
 	// adapters (outer layer)
-	employees := postgres.NewEmployeeRepository(pool)
 	users := postgres.NewUserRepository(pool)
 	refreshTokens := postgres.NewRefreshTokenRepository(pool)
 	tokens := security.NewJWTService(cfg.JWTSecret, cfg.AccessTTL)
@@ -65,14 +64,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	skillCatalog := catalog.NewClient(cfg.CatalogURL)
+	catalogClient := catalog.NewClient(cfg.CatalogURL)
 	ids := security.UUIDGenerator{}
 
 	// use cases (application layer)
-	get := usecase.NewGetProfileUseCase(employees)
-	update := usecase.NewUpdateProfileUseCase(employees, ids, time.Now)
-	skills := usecase.NewUpdateSkillsUseCase(employees, skillCatalog, ids, time.Now)
-	photo := usecase.NewUploadPhotoUseCase(employees, photos, ids, time.Now)
+	get := usecase.NewGetProfileUseCase(users)
+	update := usecase.NewUpdateProfileUseCase(users, catalogClient, ids, time.Now)
+	skills := usecase.NewUpdateSkillsUseCase(users, catalogClient, ids, time.Now)
+	photo := usecase.NewUploadPhotoUseCase(users, photos, ids, time.Now)
 	verify := usecase.NewVerifyTokenUseCase(tokens)
 	login := usecase.NewLoginUseCase(users, hasher, tokens, refreshGen, refreshTokens, ids, time.Now, cfg.RefreshTTL)
 	refresh := usecase.NewRefreshUseCase(users, tokens, refreshGen, refreshTokens, ids, time.Now, cfg.RefreshTTL)
@@ -82,7 +81,7 @@ func run() error {
 
 	// delivery
 	h := rest.NewProfileHandler(get, update, skills, photo,
-		func(key string) string { return cfg.PublicBaseURL + "/files/" + key }, me)
+		func(key string) string { return cfg.PublicBaseURL + "/files/" + key })
 	auth := rest.NewAuthHandler(login, refresh, logout, me, changeEmail, int(cfg.AccessTTL.Seconds()))
 	if cfg.KafkaBrokers != "" {
 		pub := kafka.NewPublisher(cfg.KafkaBrokers, cfg.KafkaTopic)

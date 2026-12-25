@@ -15,7 +15,7 @@ func TestListSkills(t *testing.T) {
 		if r.URL.Path != "/api/v1/skills" {
 			t.Errorf("path %s", r.URL.Path)
 		}
-		_, _ = w.Write([]byte(`[{"id":"A0000000-0000-0000-0000-000000000001","name":"Go","is_active":true},{"id":"b","name":"X","is_active":false}]`))
+		_, _ = w.Write([]byte(`{"code":"S200","message":"Success.","data":[{"id":"A0000000-0000-0000-0000-000000000001","name":"Go","isActive":true},{"id":"b","name":"X","isActive":false}]}`))
 	}))
 	defer srv.Close()
 	got, err := NewClient(srv.URL + "/").ListSkills(context.Background())

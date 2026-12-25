@@ -14,7 +14,7 @@ describe("parseToken", () => {
 
   it("rejects an unknown role or missing claims", () => {
     expect(parseToken(makeToken({ role: "root" }))).toBeNull();
-    expect(parseToken(makeToken({ employee_id: undefined }))).toBeNull();
+    expect(parseToken(makeToken({ sub: undefined }))).toBeNull();
     expect(parseToken(makeToken({ exp: "soon" }))).toBeNull();
   });
 });

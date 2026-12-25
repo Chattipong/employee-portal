@@ -1,0 +1,12 @@
+// react-toastify colours follow the app palette (tailwind.config.js). `.Toastify` beats the library's :root defaults.
+.Toastify {
+  --toastify-color-success: #00c148;
+  --toastify-color-error: #ba1a1a; // light-error
+  --toastify-color-info: #2a14b4; // light-primary
+  --toastify-color-warning: #b45309; // warning
+  --toastify-font-family: "Instrument Sans", sans-serif;
+  --toastify-icon-color-success: var(--toastify-color-success);
+  --toastify-icon-color-error: var(--toastify-color-error);
+  --toastify-icon-color-info: var(--toastify-color-info);
+  --toastify-icon-color-warning: var(--toastify-color-warning);
+}

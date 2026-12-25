@@ -40,16 +40,30 @@ func (f *fakeRepo) Record(_ context.Context, id string, es []domain.Entry) (bool
 	return true, nil
 }
 
-func (f *fakeRepo) ListSince(_ context.Context, employeeID string, since time.Time) ([]domain.Entry, error) {
+func (f *fakeRepo) ListSince(_ context.Context, userID string, since time.Time, page domain.Page) ([]domain.Entry, int, error) {
 	f.since = since
 	var out []domain.Entry
 	for _, e := range f.entries {
-		if e.EmployeeID == employeeID && !e.ChangedAt.Before(since) {
+		if e.UserID == userID && !e.ChangedAt.Before(since) {
 			out = append(out, e)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ChangedAt.After(out[j].ChangedAt) })
-	return out, f.err
+	total := len(out)
+	from := min(page.Offset(), total)
+	return out[from:min(from+page.Size, total)], total, f.err
+}
+
+func (f *fakeRepo) DeleteBefore(_ context.Context, cutoff time.Time) (int64, error) {
+	var kept []domain.Entry
+	for _, e := range f.entries {
+		if !e.ChangedAt.Before(cutoff) {
+			kept = append(kept, e)
+		}
+	}
+	n := int64(len(f.entries) - len(kept))
+	f.entries = kept
+	return n, f.err
 }
 
 type ids struct{ n int }
@@ -57,7 +71,7 @@ type ids struct{ n int }
 func (i *ids) NewID() string { i.n++; return string(rune('a' + i.n)) }
 
 func event(at time.Time) domain.Event {
-	return domain.Event{ID: evID, Type: domain.EventProfileUpdated, EmployeeID: emp, ChangedBy: usr, OccurredAt: at,
+	return domain.Event{ID: evID, Type: domain.EventProfileUpdated, UserID: emp, ChangedBy: usr, OccurredAt: at,
 		Changes: []domain.Change{{Field: "email", OldValue: "a", NewValue: "b"}, {Field: "address", NewValue: "x"}}}
 }
 
@@ -88,37 +102,49 @@ func TestRecordErrors(t *testing.T) {
 	}
 }
 
-func TestGetHistoryWindow(t *testing.T) {
+func seeded() *fakeRepo {
 	r := newRepo()
 	rec := NewRecordEventUseCase(r, &ids{})
 	_, _ = rec.Execute(context.Background(), event(now.AddDate(0, 0, -3)))
 	old := event(now.AddDate(0, 0, -20))
 	old.ID = "22222222-2222-2222-2222-222222222222"
 	_, _ = rec.Execute(context.Background(), old)
+	return r
+}
 
-	get := NewGetHistoryUseCase(r, func() time.Time { return now }, 7)
-	caller := Identity{UserID: usr, EmployeeID: emp}
+func clock() time.Time { return now }
 
-	res, err := get.Execute(context.Background(), caller, "")
-	if err != nil || res.Days != 7 || len(res.Entries) != 2 || !res.From.Equal(now.AddDate(0, 0, -7)) {
-		t.Fatalf("default 7 days: %+v %v", res, err)
+func TestGetHistoryWindowAndPaging(t *testing.T) {
+	get := NewGetHistoryUseCase(seeded(), clock, 7)
+	caller := Identity{UserID: emp}
+
+	res, err := get.Execute(context.Background(), caller, "", "")
+	if err != nil || res.Days != 7 || res.Total != 2 || len(res.Entries) != 2 ||
+		res.Page != (domain.Page{Number: 1, Size: 10}) || !res.From.Equal(now.AddDate(0, 0, -7)) {
+		t.Fatalf("defaults: %+v %v", res, err)
 	}
-	if res, _ := get.Execute(context.Background(), caller, "30"); len(res.Entries) != 4 || res.Days != 30 {
-		t.Fatalf("30 days: %+v", res)
+	if res, _ := get.Execute(context.Background(), caller, "2", "1"); len(res.Entries) != 1 || res.Total != 2 {
+		t.Fatalf("second page: %+v", res)
+	}
+	if res, _ := get.Execute(context.Background(), caller, "9", "10"); len(res.Entries) != 0 || res.Total != 2 {
+		t.Fatalf("past the end: %+v", res)
 	}
 	var v *domain.ValidationError
-	if _, err := get.Execute(context.Background(), caller, "5"); !errors.As(err, &v) {
-		t.Fatalf("5 days: %v", err)
+	for _, bad := range [][2]string{{"0", ""}, {"x", ""}, {"", "0"}, {"", "101"}} {
+		if _, err := get.Execute(context.Background(), caller, bad[0], bad[1]); !errors.As(err, &v) {
+			t.Errorf("%v must be rejected: %v", bad, err)
+		}
 	}
 	// only the caller's own history
-	if res, _ := get.Execute(context.Background(), Identity{EmployeeID: "someone-else"}, "90"); len(res.Entries) != 0 {
-		t.Fatalf("must not leak other employees: %+v", res)
+	if res, _ := get.Execute(context.Background(), Identity{UserID: "someone-else"}, "", ""); res.Total != 0 {
+		t.Fatalf("must not leak other users: %+v", res)
 	}
 }
 
-func TestGetHistoryUsesConfiguredDefault(t *testing.T) {
-	res, err := NewGetHistoryUseCase(newRepo(), func() time.Time { return now }, 30).Execute(context.Background(), Identity{EmployeeID: emp}, "")
-	if err != nil || res.Days != 30 {
-		t.Fatalf("%+v %v", res, err)
+func TestPurgeDeletesOnlyExpired(t *testing.T) {
+	r := seeded()
+	n, err := NewPurgeHistoryUseCase(r, clock, 7).Execute(context.Background())
+	if err != nil || n != 2 || len(r.entries) != 2 {
+		t.Fatalf("deleted=%d left=%d %v", n, len(r.entries), err)
 	}
 }

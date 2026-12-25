@@ -1,6 +1,8 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import { env } from "@/config/env";
-import { IApiError, ILoginResponse, ITokens } from "@/interface/IAuth";
+import { REFRESH_PATH } from "@/constants/api";
+import { IApiError, IEnvelope } from "@/interface/IApi";
+import { ILoginResponse, ITokens } from "@/interface/IAuth";
 
 const make = (baseURL: string): AxiosInstance =>
   axios.create({ baseURL, headers: { Accept: "application/json" }, timeout: 15_000 });
@@ -12,7 +14,18 @@ export const historyApi = make(env.historyApiUrl);
 
 const all = [userApi, catalogApi, historyApi];
 
-const REFRESH_PATH = "/api/v1/auth/refresh";
+const isEnvelope = (body: unknown): body is IEnvelope =>
+  typeof body === "object" && body !== null && typeof (body as IEnvelope).code === "string" && "data" in body;
+
+/**
+ * Backends answer { code, message, data, pagination? }. Hooks get `data`; a paged
+ * list becomes { items, pagination } so the paging is not lost. Bodies that are not
+ * envelopes pass through untouched.
+ */
+export function unwrap<T>(body: IEnvelope<T> | T): unknown {
+  if (!isEnvelope(body)) return body;
+  return body.pagination ? { items: body.data, pagination: body.pagination } : body.data;
+}
 
 export interface AuthHooks {
   getToken: () => string | null;
@@ -40,9 +53,10 @@ export function setupAxios(hooks: AuthHooks) {
       if (!refreshToken) return null;
       try {
         // a bare axios call: it must not run through these interceptors
-        const { data } = await axios.post<ILoginResponse>(`${env.userApiUrl}${REFRESH_PATH}`, { refresh_token: refreshToken });
-        hooks.onTokens({ accessToken: data.access_token, refreshToken: data.refresh_token });
-        return data.access_token;
+        const { data: body } = await axios.post<IEnvelope<ILoginResponse>>(`${env.userApiUrl}${REFRESH_PATH}`, { refreshToken: refreshToken });
+        const data = body.data;
+        hooks.onTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        return data.accessToken;
       } catch {
         return null;
       }
@@ -59,7 +73,10 @@ export function setupAxios(hooks: AuthHooks) {
       return config;
     });
     api.interceptors.response.use(
-      (res) => res,
+      (res) => {
+        res.data = unwrap(res.data);
+        return res;
+      },
       async (err: AxiosError) => {
         const cfg = err.config as Retriable | undefined;
         if (err.response?.status !== 401 || !cfg?.headers?.Authorization) return Promise.reject(err);
@@ -80,9 +97,9 @@ export function setupAxios(hooks: AuthHooks) {
   });
 }
 
-/** Message from the backend's `{"error": "..."}` body, if there is one. */
+/** The `message` of a failed request's envelope, if there is one. */
 export function getApiErrorMessage(err: unknown): string | undefined {
-  if (axios.isAxiosError<IApiError>(err)) return err.response?.data?.error;
+  if (axios.isAxiosError<IApiError>(err)) return err.response?.data?.message;
   return undefined;
 }
 

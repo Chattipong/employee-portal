@@ -13,7 +13,7 @@ const RoleAdmin = "admin"
 
 var (
 	ErrNotFound     = errors.New("resource not found")
-	ErrConflict     = errors.New("skill name already exists")
+	ErrConflict     = errors.New("name already exists")
 	ErrInvalidToken = errors.New("invalid or expired token")
 )
 
@@ -119,5 +119,29 @@ func (s *Skill) Apply(u SkillUpdate) error {
 		next.IsActive = *u.IsActive
 	}
 	*s = next
+	return nil
+}
+
+const (
+	DefaultPageSize = 10
+	MaxPageSize     = 100
+)
+
+// SkillPage is one page of the admin skill list.
+type SkillPage struct {
+	Items    []Skill
+	Total    int
+	Page     int
+	PageSize int
+}
+
+// ValidatePaging checks 1-based page and pageSize (1..MaxPageSize).
+func ValidatePaging(page, pageSize int) error {
+	if page < 1 {
+		return &ValidationError{"page", "must be 1 or greater"}
+	}
+	if pageSize < 1 || pageSize > MaxPageSize {
+		return &ValidationError{"pageSize", fmt.Sprintf("must be between 1 and %d", MaxPageSize)}
+	}
 	return nil
 }

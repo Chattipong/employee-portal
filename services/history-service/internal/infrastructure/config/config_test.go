@@ -5,28 +5,28 @@ import "testing"
 func base(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
 	t.Setenv("JWT_SECRET", "a-long-enough-secret-value")
-	t.Setenv("HISTORY_DEFAULT_DAYS", "")
+	t.Setenv("HISTORY_RETENTION_DAYS", "")
 	t.Setenv("KAFKA_BROKERS", "")
 }
 
 func TestLoadDefaults(t *testing.T) {
 	base(t)
 	c, err := Load()
-	if err != nil || c.Port != "8084" || c.DefaultDays != 7 || c.KafkaTopic != "employee.profile.updated" || c.KafkaGroupID != "history-service" || c.KafkaBrokers != "" {
+	if err != nil || c.Port != "8084" || c.RetentionDays != 7 || c.KafkaTopic != "employee.profile.updated" || c.KafkaGroupID != "history-service" || c.KafkaBrokers != "" {
 		t.Fatalf("%+v %v", c, err)
 	}
 }
 
-func TestLoadDefaultDays(t *testing.T) {
+func TestLoadRetentionDays(t *testing.T) {
 	base(t)
-	t.Setenv("HISTORY_DEFAULT_DAYS", "30")
-	if c, err := Load(); err != nil || c.DefaultDays != 30 {
-		t.Fatalf("30 is allowed: %+v %v", c, err)
+	t.Setenv("HISTORY_RETENTION_DAYS", "30")
+	if c, err := Load(); err != nil || c.RetentionDays != 30 {
+		t.Fatalf("30 is valid: %+v %v", c, err)
 	}
-	for _, bad := range []string{"5", "0", "-7", "abc"} {
-		t.Setenv("HISTORY_DEFAULT_DAYS", bad)
+	for _, bad := range []string{"0", "-7", "366", "abc"} {
+		t.Setenv("HISTORY_RETENTION_DAYS", bad)
 		if _, err := Load(); err == nil {
-			t.Errorf("HISTORY_DEFAULT_DAYS=%s must fail", bad)
+			t.Errorf("HISTORY_RETENTION_DAYS=%s must fail", bad)
 		}
 	}
 }

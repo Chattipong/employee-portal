@@ -5,9 +5,8 @@ import "time"
 
 // Identity is what a validated access token proves about the caller.
 type Identity struct {
-	UserID     string
-	EmployeeID string
-	Role       string
+	UserID string
+	Role   string
 }
 
 // TokenParser validates access tokens.

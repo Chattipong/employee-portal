@@ -2,9 +2,8 @@
 package usecase
 
 type Identity struct {
-	UserID     string
-	EmployeeID string
-	Role       string
+	UserID string
+	Role   string
 }
 
 type TokenParser interface {

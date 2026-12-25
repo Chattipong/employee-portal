@@ -7,17 +7,17 @@ type skillResponse struct {
 	ID          string  `json:"id"`
 	Name        string  `json:"name"`
 	Description *string `json:"description"`
-	IsActive    bool    `json:"is_active"`
+	IsActive    bool    `json:"isActive"`
 }
 
 type departmentResponse = skillResponse
 
 type positionResponse struct {
 	ID           string  `json:"id"`
-	DepartmentID string  `json:"department_id"`
+	DepartmentID string  `json:"departmentId"`
 	Name         string  `json:"name"`
 	Description  *string `json:"description"`
-	IsActive     bool    `json:"is_active"`
+	IsActive     bool    `json:"isActive"`
 }
 
 type createSkillRequest struct {
@@ -28,11 +28,7 @@ type createSkillRequest struct {
 type updateSkillRequest struct {
 	Name        *string `json:"name"`
 	Description *string `json:"description"`
-	IsActive    *bool   `json:"is_active"`
-}
-
-type errorResponse struct {
-	Error string `json:"error"`
+	IsActive    *bool   `json:"isActive"`
 }
 
 func nullable(s string) *string {

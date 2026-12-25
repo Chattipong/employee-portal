@@ -61,10 +61,12 @@ func run() error {
 	// delivery
 	h := rest.NewCatalogHandler(
 		usecase.NewListSkillsUseCase(repo),
+		usecase.NewListSkillsPageUseCase(repo),
 		usecase.NewCreateSkillUseCase(repo, ids),
 		usecase.NewUpdateSkillUseCase(repo),
 		usecase.NewListDepartmentsUseCase(repo),
 		usecase.NewListPositionsUseCase(repo),
+		usecase.NewOrgAdminUseCase(repo, ids),
 	)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

@@ -17,7 +17,7 @@ type FieldChange struct {
 type Event struct {
 	ID         string        `json:"event_id"`
 	Type       string        `json:"event_type"`
-	EmployeeID string        `json:"employee_id"`
+	UserID     string        `json:"user_id"`
 	ChangedBy  string        `json:"changed_by"`
 	OccurredAt time.Time     `json:"occurred_at"`
 	Changes    []FieldChange `json:"changes"`

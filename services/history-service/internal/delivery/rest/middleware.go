@@ -35,12 +35,12 @@ func Authenticate(v TokenVerifier) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := bearerToken(c)
 		if raw == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, errorResponse{"missing bearer token"})
+			abortError(c, http.StatusUnauthorized, "missing bearer token")
 			return
 		}
 		id, err := v.Execute(raw)
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, errorResponse{"invalid or expired token"})
+			abortError(c, http.StatusUnauthorized, "invalid or expired token")
 			return
 		}
 		c.Set(identityKey, id)
@@ -53,7 +53,7 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, ok := IdentityFrom(c)
 		if !ok {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, errorResponse{"unauthenticated"})
+			abortError(c, http.StatusUnauthorized, "unauthenticated")
 			return
 		}
 		for _, r := range roles {
@@ -62,7 +62,7 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 				return
 			}
 		}
-		c.AbortWithStatusJSON(http.StatusForbidden, errorResponse{"insufficient permissions"})
+		abortError(c, http.StatusForbidden, "insufficient permissions")
 	}
 }
 

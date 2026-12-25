@@ -36,9 +36,9 @@ func (r *HistoryRepository) Record(ctx context.Context, eventID string, entries 
 	batch := &pgx.Batch{}
 	for _, e := range entries {
 		batch.Queue(`INSERT INTO profile_change_histories
-		  (id, employee_id, changed_by, field_name, old_value, new_value, event_id, changed_at)
+		  (id, user_id, changed_by, field_name, old_value, new_value, event_id, changed_at)
 		  VALUES ($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),$7,$8)`,
-			e.ID, e.EmployeeID, e.ChangedBy, e.FieldName, e.OldValue, e.NewValue, e.EventID, e.ChangedAt)
+			e.ID, e.UserID, e.ChangedBy, e.FieldName, e.OldValue, e.NewValue, e.EventID, e.ChangedAt)
 	}
 	res := tx.SendBatch(ctx, batch)
 	for range entries {
@@ -56,17 +56,33 @@ func (r *HistoryRepository) Record(ctx context.Context, eventID string, entries 
 	return true, nil
 }
 
-func (r *HistoryRepository) ListSince(ctx context.Context, employeeID string, since time.Time) ([]domain.Entry, error) {
-	rows, err := r.pool.Query(ctx, `SELECT id::text, employee_id::text, changed_by::text, field_name,
-	  COALESCE(old_value,''), COALESCE(new_value,''), event_id::text, changed_at
-	  FROM profile_change_histories WHERE employee_id = $1 AND changed_at >= $2
-	  ORDER BY changed_at DESC, id`, employeeID, since)
-	if err != nil {
-		return nil, err
+func (r *HistoryRepository) ListSince(ctx context.Context, userID string, since time.Time, page domain.Page) ([]domain.Entry, int, error) {
+	var total int
+	if err := r.pool.QueryRow(ctx, `SELECT count(*) FROM profile_change_histories
+	  WHERE user_id = $1 AND changed_at >= $2`, userID, since).Scan(&total); err != nil {
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Entry, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id::text, user_id::text, changed_by::text, field_name,
+	  COALESCE(old_value,''), COALESCE(new_value,''), event_id::text, changed_at
+	  FROM profile_change_histories WHERE user_id = $1 AND changed_at >= $2
+	  ORDER BY changed_at DESC, id LIMIT $3 OFFSET $4`, userID, since, page.Size, page.Offset())
+	if err != nil {
+		return nil, 0, err
+	}
+	entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Entry, error) {
 		var e domain.Entry
-		err := row.Scan(&e.ID, &e.EmployeeID, &e.ChangedBy, &e.FieldName, &e.OldValue, &e.NewValue, &e.EventID, &e.ChangedAt)
+		err := row.Scan(&e.ID, &e.UserID, &e.ChangedBy, &e.FieldName, &e.OldValue, &e.NewValue, &e.EventID, &e.ChangedAt)
 		return e, err
 	})
+	return entries, total, err
+}
+
+// DeleteBefore removes old history rows. processed_events is kept, so a
+// redelivered event is still recognised.
+func (r *HistoryRepository) DeleteBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM profile_change_histories WHERE changed_at < $1`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }

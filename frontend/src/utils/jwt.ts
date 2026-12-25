@@ -28,8 +28,8 @@ function decodePayload(token: string): Record<string, unknown> | null {
 export function parseToken(token: string): TokenClaims | null {
   const p = decodePayload(token);
   if (!p) return null;
-  const { sub, employee_id, role, exp } = p;
-  if (typeof sub !== "string" || typeof employee_id !== "string" || typeof exp !== "number") return null;
+  const { sub, role, exp } = p;
+  if (typeof sub !== "string" || typeof exp !== "number") return null;
   if (role !== "employee" && role !== "admin") return null;
-  return { userId: sub, employeeId: employee_id, role: role as Role, expiresAt: exp * 1000 };
+  return { userId: sub, role: role as Role, expiresAt: exp * 1000 };
 }

@@ -27,7 +27,7 @@ type sessionIssuer struct {
 }
 
 func (s sessionIssuer) accessToken(u *domain.User) (Identity, string, error) {
-	id := Identity{UserID: u.ID, EmployeeID: u.EmployeeID, Role: u.Role}
+	id := Identity{UserID: u.ID, Role: u.Role}
 	tok, err := s.access.Issue(id)
 	return id, tok, err
 }

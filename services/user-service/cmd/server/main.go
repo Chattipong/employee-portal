@@ -77,7 +77,7 @@ func run() error {
 	refresh := usecase.NewRefreshUseCase(users, tokens, refreshGen, refreshTokens, ids, time.Now, cfg.RefreshTTL)
 	logout := usecase.NewLogoutUseCase(refreshTokens, refreshGen, time.Now)
 	me := usecase.NewGetMeUseCase(users)
-	changeEmail := usecase.NewChangeEmailUseCase(users, hasher, ids, time.Now)
+	changeEmail := usecase.NewChangeEmailUseCase(users, hasher, refreshTokens, refreshGen, ids, time.Now)
 
 	// delivery
 	h := rest.NewProfileHandler(get, update, skills, photo,

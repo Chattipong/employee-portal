@@ -106,3 +106,17 @@ func RequestLogger() gin.HandlerFunc {
 			"status", c.Writer.Status(), "duration_ms", time.Since(start).Milliseconds())
 	}
 }
+
+// SecurityHeaders hardens every response. The API serves JSON and images only,
+// so nothing may be framed, sniffed or allowed to load other resources.
+// HSTS is left to whatever terminates TLS.
+func SecurityHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		h := c.Writer.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		h.Set("Referrer-Policy", "no-referrer")
+		c.Next()
+	}
+}

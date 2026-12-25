@@ -58,6 +58,18 @@ describe("axios auth", () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
+  it("names the current session on an email change, also after a renewal", async () => {
+    const net = fakeNetwork((c) => {
+      if (isRefresh(c)) return renewed;
+      return c.headers.Authorization === "Bearer new-access" ? { status: 200, data: {} } : { status: 401 };
+    });
+    await userApi.patch("/api/v1/auth/me/email", {});
+    const changes = net.calls.filter((c) => !isRefresh(c));
+    expect(changes[changes.length - 1].headers["X-Refresh-Token"]).toBe("new-refresh");
+    await userApi.get("/x");
+    expect(net.calls[net.calls.length - 1].headers["X-Refresh-Token"]).toBeUndefined();
+  });
+
   it("several requests failing together share one refresh call", async () => {
     const net = fakeNetwork((c) => {
       if (isRefresh(c)) return renewed;

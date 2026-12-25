@@ -1,6 +1,6 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import { env } from "@/config/env";
-import { REFRESH_PATH } from "@/constants/api";
+import { CHANGE_EMAIL_PATH, REFRESH_PATH, REFRESH_TOKEN_HEADER } from "@/constants/api";
 import { IApiError, IEnvelope } from "@/interface/IApi";
 import { ILoginResponse, ITokens } from "@/interface/IAuth";
 
@@ -70,6 +70,9 @@ export function setupAxios(hooks: AuthHooks) {
     api.interceptors.request.use((config) => {
       const token = hooks.getToken();
       if (token) config.headers.Authorization = `Bearer ${token}`;
+      // read here, not by the caller: a replay after a renewal must send the new one
+      const refreshToken = config.url === CHANGE_EMAIL_PATH ? hooks.getRefreshToken() : null;
+      if (refreshToken) config.headers[REFRESH_TOKEN_HEADER] = refreshToken;
       return config;
     });
     api.interceptors.response.use(
@@ -104,3 +107,4 @@ export function getApiErrorMessage(err: unknown): string | undefined {
 }
 
 export const isUnauthorized = (err: unknown) => axios.isAxiosError(err) && err.response?.status === 401;
+export const isTooManyRequests = (err: unknown) => axios.isAxiosError(err) && err.response?.status === 429;

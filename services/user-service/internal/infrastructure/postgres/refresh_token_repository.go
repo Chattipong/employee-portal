@@ -70,3 +70,9 @@ func (r *RefreshTokenRepository) Revoke(ctx context.Context, hash string, now ti
 	_, err := r.pool.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL`, hash, now)
 	return err
 }
+
+func (r *RefreshTokenRepository) DeleteOthers(ctx context.Context, userID, keepHash string) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM refresh_tokens
+	  WHERE user_id = $1 AND token_hash <> $2 AND revoked_at IS NULL`, userID, keepHash)
+	return err
+}

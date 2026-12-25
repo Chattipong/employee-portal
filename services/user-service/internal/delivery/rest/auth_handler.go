@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/employee-portal/user-service/internal/domain"
 	"github.com/employee-portal/user-service/internal/usecase"
@@ -24,12 +25,16 @@ type Logouter interface {
 }
 
 type EmailChanger interface {
-	Execute(ctx context.Context, caller usecase.Identity, newEmail, currentPassword string) (*domain.User, error)
+	Execute(ctx context.Context, caller usecase.Identity, newEmail, currentPassword, keepRefresh string) (*domain.User, error)
 }
 
 type MeGetter interface {
 	Execute(ctx context.Context, caller usecase.Identity) (*domain.User, error)
 }
+
+// refreshTokenHeader names the caller's own session on an email change. A header
+// (not the body) so a client replaying the request can send its renewed token.
+const refreshTokenHeader = "X-Refresh-Token"
 
 type loginRequest struct {
 	Email    string `json:"email" binding:"required"`
@@ -93,7 +98,28 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 	s, err := h.login.Execute(c.Request.Context(), req.Email, req.Password)
+	logLogin(c, req.Email, s, err)
 	h.respond(c, s, err, domain.ErrInvalidCredentials)
+}
+
+// logLogin records who tried to sign in, from where, and the outcome. The email
+// is masked and the password is never logged.
+func logLogin(c *gin.Context, email string, s *usecase.Session, err error) {
+	ip := c.RemoteIP()
+	switch {
+	case err == nil:
+		slog.Info("login succeeded", "user_id", s.Identity.UserID, "ip", ip)
+	case errors.Is(err, domain.ErrInvalidCredentials):
+		slog.Warn("login failed", "email", maskEmail(email), "ip", ip)
+	}
+}
+
+func maskEmail(e string) string {
+	local, host, ok := strings.Cut(usecase.NormalizeEmail(e), "@")
+	if !ok || local == "" {
+		return "***"
+	}
+	return string([]rune(local)[:1]) + "***@" + host
 }
 
 func (h *AuthHandler) Refresh(c *gin.Context) {
@@ -155,7 +181,8 @@ func (h *AuthHandler) ChangeEmail(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, "email and currentPassword are required")
 		return
 	}
-	u, err := h.changeMail.Execute(c.Request.Context(), *id, req.Email, req.CurrentPassword)
+	u, err := h.changeMail.Execute(c.Request.Context(), *id, req.Email, req.CurrentPassword,
+		c.GetHeader(refreshTokenHeader))
 	var invalid *domain.ValidationError
 	switch {
 	case errors.As(err, &invalid):

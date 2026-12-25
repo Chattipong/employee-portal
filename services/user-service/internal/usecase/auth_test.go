@@ -330,11 +330,11 @@ func TestChangeEmail(t *testing.T) {
 	other := user(true)
 	other.ID, other.Email = "u3", domain.MustEmail("taken@example.com")
 	e.users.byEmail["taken@example.com"] = other
-	uc := NewChangeEmailUseCase(e.users, fakeHasher{}, &seqIDs{}, func() time.Time { return t0 })
+	uc := NewChangeEmailUseCase(e.users, fakeHasher{}, newStore(), &fakeGen{}, &seqIDs{}, func() time.Time { return t0 })
 	me := Identity{UserID: "u1"}
 	ctx := context.Background()
 
-	u, err := uc.Execute(ctx, me, "  New@Example.com ", "secret-pw")
+	u, err := uc.Execute(ctx, me, "  New@Example.com ", "secret-pw", "")
 	if err != nil || u.Email.String() != "new@example.com" {
 		t.Fatalf("%+v %v", u, err)
 	}
@@ -376,8 +376,8 @@ func TestChangeEmailRejects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv()
 			e.users.byEmail["taken@example.com"] = other
-			uc := NewChangeEmailUseCase(e.users, fakeHasher{}, &seqIDs{}, func() time.Time { return t0 })
-			_, err := uc.Execute(ctx, me, tc.email, tc.pw)
+			uc := NewChangeEmailUseCase(e.users, fakeHasher{}, newStore(), &fakeGen{}, &seqIDs{}, func() time.Time { return t0 })
+			_, err := uc.Execute(ctx, me, tc.email, tc.pw, "")
 			var v *domain.ValidationError
 			if tc.validation && !errors.As(err, &v) || !tc.validation && !errors.Is(err, tc.wantErr) {
 				t.Fatalf("got %v", err)
@@ -391,8 +391,36 @@ func TestChangeEmailRejects(t *testing.T) {
 
 func TestChangeEmailToTheSameAddressIsANoOp(t *testing.T) {
 	e := newEnv()
-	uc := NewChangeEmailUseCase(e.users, fakeHasher{}, &seqIDs{}, func() time.Time { return t0 })
-	if _, err := uc.Execute(context.Background(), Identity{UserID: "u1"}, "A@Example.com", "secret-pw"); err != nil || len(e.users.events) != 0 {
+	uc := NewChangeEmailUseCase(e.users, fakeHasher{}, newStore(), &fakeGen{}, &seqIDs{}, func() time.Time { return t0 })
+	if _, err := uc.Execute(context.Background(), Identity{UserID: "u1"}, "A@Example.com", "secret-pw", ""); err != nil || len(e.users.events) != 0 {
 		t.Fatalf("err=%v events=%d", err, len(e.users.events))
+	}
+}
+
+func (f *fakeStore) DeleteOthers(_ context.Context, userID, keepHash string) error {
+	for h, r := range f.rows {
+		if r.rec.UserID == userID && h != keepHash && !r.revoked {
+			delete(f.rows, h)
+		}
+	}
+	return f.err
+}
+
+func TestChangeEmailEndsOtherSessions(t *testing.T) {
+	e := newEnv()
+	ctx, store, gen := context.Background(), newStore(), &fakeGen{}
+	for raw, user := range map[string]string{"mine": "u1", "other-device": "u1", "someone-else": "u2"} {
+		_ = store.Create(ctx, domain.RefreshToken{UserID: user, TokenHash: gen.Hash(raw)})
+	}
+	uc := NewChangeEmailUseCase(e.users, fakeHasher{}, store, gen, &seqIDs{}, func() time.Time { return t0 })
+
+	if _, err := uc.Execute(ctx, Identity{UserID: "u1"}, "new@example.com", "wrong", "mine"); err == nil || len(store.rows) != 3 {
+		t.Fatalf("a rejected change must keep every session: %v %d", err, len(store.rows))
+	}
+	if _, err := uc.Execute(ctx, Identity{UserID: "u1"}, "new@example.com", "secret-pw", "mine"); err != nil {
+		t.Fatal(err)
+	}
+	if store.rows[gen.Hash("mine")] == nil || store.rows[gen.Hash("someone-else")] == nil || store.rows[gen.Hash("other-device")] != nil {
+		t.Fatalf("wrong sessions ended: %v", store.rows)
 	}
 }

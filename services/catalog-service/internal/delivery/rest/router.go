@@ -9,7 +9,7 @@ import (
 // called server-to-server); writes require the admin role.
 func NewRouter(h *CatalogHandler, verifier TokenVerifier, allowedOrigins []string) *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Recovery(), RequestLogger(), CORS(allowedOrigins))
+	r.Use(gin.Recovery(), SecurityHeaders(), RequestLogger(), CORS(allowedOrigins))
 
 	r.GET("/healthz", Health)
 

@@ -87,4 +87,9 @@ type RefreshTokenRepository interface {
 
 	// Revoke revokes the token with this hash; unknown or revoked is not an error.
 	Revoke(ctx context.Context, hash string, now time.Time) error
+
+	// DeleteOthers ends every other active session of the user, keeping the one
+	// with keepHash (empty keeps none). The rows are deleted rather than revoked,
+	// so a signed-out device presenting its token is not mistaken for a replay.
+	DeleteOthers(ctx context.Context, userID, keepHash string) error
 }

@@ -39,7 +39,7 @@ func (l logouter) Execute(_ context.Context, raw string) error { l.logout = raw;
 
 type emailChanger struct{ *stubAuth }
 
-func (e emailChanger) Execute(_ context.Context, _ usecase.Identity, email, pw string) (*domain.User, error) {
+func (e emailChanger) Execute(_ context.Context, _ usecase.Identity, email, pw, _ string) (*domain.User, error) {
 	e.gotArgs = []string{email, pw}
 	return e.me, e.err
 }

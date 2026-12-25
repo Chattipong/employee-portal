@@ -3,6 +3,7 @@ import { userApi } from "@/utils/axios";
 import { IProfile } from "@/interface/IProfile";
 import { IChangeEmailRequest, IContactUpdate, IMe } from "@/interface/IProfileForm";
 import { PROFILE_KEY } from "@/constants/queryKeys";
+import { CHANGE_EMAIL_PATH } from "@/constants/api";
 
 /** Each profile endpoint returns the fresh profile: put it straight in the cache. */
 const useProfileWrite = <T,>(send: (input: T) => Promise<{ data: IProfile }>) => {
@@ -29,7 +30,7 @@ export const useUploadPhoto = () =>
 export const useChangeEmail = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: IChangeEmailRequest) => (await userApi.patch<IMe>("/api/v1/auth/me/email", body)).data,
+    mutationFn: async (body: IChangeEmailRequest) => (await userApi.patch<IMe>(CHANGE_EMAIL_PATH, body)).data,
     onSuccess: (me) => qc.setQueryData<IProfile>(PROFILE_KEY, (p) => (p ? { ...p, email: me.email } : p)),
   });
 };

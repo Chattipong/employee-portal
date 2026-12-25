@@ -62,12 +62,11 @@ func (l *rateLimiter) allow(key string) bool {
 	return true
 }
 
-// limit answers 429 once a client has used up its attempts. It is keyed by the
-// connection address: forwarding headers can be forged by the client.
+// limit answers 429 once a client has used up its attempts (see ClientIP).
 func (l *rateLimiter) limit() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !l.allow(c.RemoteIP()) {
-			slog.Warn("rate limited", "path", c.FullPath(), "ip", c.RemoteIP())
+		if !l.allow(clientIP(c)) {
+			slog.Warn("rate limited", "path", c.FullPath(), "ip", clientIP(c))
 			c.Header("Retry-After", strconv.Itoa(int(passwordRefill.Seconds())))
 			abortError(c, http.StatusTooManyRequests, "Too many attempts, please wait a moment and try again")
 			return

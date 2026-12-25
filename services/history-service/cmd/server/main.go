@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -17,12 +16,12 @@ import (
 	"github.com/employee-portal/history-service/internal/delivery/rest"
 	"github.com/employee-portal/history-service/internal/delivery/worker"
 	"github.com/employee-portal/history-service/internal/infrastructure/config"
+	"github.com/employee-portal/history-service/internal/infrastructure/kafka"
 	"github.com/employee-portal/history-service/internal/infrastructure/postgres"
 	"github.com/employee-portal/history-service/internal/infrastructure/security"
 	"github.com/employee-portal/history-service/internal/usecase"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
-	kafkago "github.com/segmentio/kafka-go"
 )
 
 func main() {
@@ -67,14 +66,8 @@ func run() error {
 
 	// delivery: Kafka consumer
 	if cfg.KafkaBrokers != "" {
-		reader := kafkago.NewReader(kafkago.ReaderConfig{
-			Brokers:     strings.Split(cfg.KafkaBrokers, ","),
-			GroupID:     cfg.KafkaGroupID,
-			Topic:       cfg.KafkaTopic,
-			StartOffset: kafkago.FirstOffset, // a new group reads from the beginning
-			MinBytes:    1,
-			MaxBytes:    1 << 20,
-		})
+		reader := kafka.NewReader(cfg.KafkaBrokers, cfg.KafkaGroupID, cfg.KafkaTopic,
+			kafka.Security{TLS: cfg.KafkaTLS, Username: cfg.KafkaUsername, Password: cfg.KafkaPassword})
 		defer reader.Close()
 		go messaging.NewConsumer(record, reader).Run(ctx)
 		slog.Info("kafka consumer started", "topic", cfg.KafkaTopic, "group", cfg.KafkaGroupID)

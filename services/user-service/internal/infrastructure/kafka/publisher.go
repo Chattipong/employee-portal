@@ -16,8 +16,9 @@ type Publisher struct{ w *kafkago.Writer }
 var _ usecase.EventPublisher = (*Publisher)(nil)
 
 // NewPublisher writes to topic on the comma-separated brokers.
-func NewPublisher(brokers, topic string) *Publisher {
+func NewPublisher(brokers, topic string, sec Security) *Publisher {
 	return &Publisher{w: &kafkago.Writer{
+		Transport:    &kafkago.Transport{TLS: sec.tlsConfig(), SASL: sec.mechanism()},
 		Addr:         kafkago.TCP(strings.Split(brokers, ",")...),
 		Topic:        topic,
 		Balancer:     &kafkago.Hash{}, // same employee -> same partition -> ordered

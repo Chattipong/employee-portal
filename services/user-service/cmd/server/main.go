@@ -60,7 +60,7 @@ func run() error {
 	tokens := security.NewJWTService(cfg.JWTSecret, cfg.AccessTTL)
 	hasher := security.NewBcryptHasher(0)
 	refreshGen := security.RefreshTokenGenerator{}
-	photos, err := storage.NewLocalStorage(cfg.UploadDir)
+	photos, files, err := photoStorage(cfg)
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,8 @@ func run() error {
 		func(key string) string { return cfg.PublicBaseURL + "/files/" + key })
 	auth := rest.NewAuthHandler(login, refresh, logout, me, changeEmail, int(cfg.AccessTTL.Seconds()))
 	if cfg.KafkaBrokers != "" {
-		pub := kafka.NewPublisher(cfg.KafkaBrokers, cfg.KafkaTopic)
+		pub := kafka.NewPublisher(cfg.KafkaBrokers, cfg.KafkaTopic,
+			kafka.Security{TLS: cfg.KafkaTLS, Username: cfg.KafkaUsername, Password: cfg.KafkaPassword})
 		defer pub.Close()
 		outbox := usecase.NewPublishOutboxUseCase(postgres.NewOutboxRepository(pool), pub, cfg.OutboxBatch)
 		go worker.RunOutbox(ctx, outbox, cfg.OutboxInterval)
@@ -95,7 +96,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           rest.NewRouter(h, auth, verify, cfg.AllowedOrigins, photos.Root()),
+		Handler:           rest.NewRouter(h, auth, verify, cfg.AllowedOrigins, files, cfg.TrustedProxyHops),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -119,4 +120,20 @@ func run() error {
 		return srv.Shutdown(shutdownCtx)
 	}
 	return nil
+}
+
+// photoStorage picks Azure Blob when configured, the local disk otherwise.
+func photoStorage(cfg config.Config) (usecase.ObjectStorage, rest.Files, error) {
+	if cfg.BlobConnection != "" {
+		s, err := storage.NewBlobStorage(cfg.BlobConnection, cfg.BlobContainer)
+		if err != nil {
+			return nil, nil, err
+		}
+		return s, rest.StoredFiles(s), nil
+	}
+	s, err := storage.NewLocalStorage(cfg.UploadDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s, rest.LocalFiles(s.Root()), nil
 }

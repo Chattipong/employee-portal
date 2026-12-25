@@ -52,7 +52,7 @@ func (m meGetter) Execute(context.Context, usecase.Identity) (*domain.User, erro
 
 func authCall(s *stubAuth, method, path, body, authz string) *httptest.ResponseRecorder {
 	ah := NewAuthHandler(s, refresher{s}, logouter{s}, meGetter{s}, emailChanger{s}, 900)
-	r := NewRouter(NewProfileHandler(nil, nil, nil, nil, nil), ah, stubVerifier{}, nil, "")
+	r := NewRouter(NewProfileHandler(nil, nil, nil, nil, nil), ah, stubVerifier{}, nil, nil, 0)
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if authz != "" {
 		req.Header.Set("Authorization", authz)

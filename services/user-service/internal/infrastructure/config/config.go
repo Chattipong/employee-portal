@@ -13,19 +13,25 @@ import (
 const minSecretLen = 16
 
 type Config struct {
-	Port           string
-	DatabaseURL    string
-	JWTSecret      string
-	AccessTTL      time.Duration
-	RefreshTTL     time.Duration
-	AllowedOrigins []string
-	CatalogURL     string
-	UploadDir      string
-	PublicBaseURL  string
-	KafkaBrokers   string // empty disables the outbox publisher
-	KafkaTopic     string
-	OutboxInterval time.Duration
-	OutboxBatch    int
+	Port             string
+	DatabaseURL      string
+	JWTSecret        string
+	AccessTTL        time.Duration
+	RefreshTTL       time.Duration
+	AllowedOrigins   []string
+	CatalogURL       string
+	TrustedProxyHops int
+	BlobConnection   string // set: photos go to Azure Blob instead of UploadDir
+	BlobContainer    string
+	UploadDir        string
+	PublicBaseURL    string
+	KafkaBrokers     string // empty disables the outbox publisher
+	KafkaTLS         bool
+	KafkaUsername    string
+	KafkaPassword    string
+	KafkaTopic       string
+	OutboxInterval   time.Duration
+	OutboxBatch      int
 }
 
 func Load() (Config, error) {
@@ -39,6 +45,19 @@ func Load() (Config, error) {
 		KafkaTopic:    getenv("KAFKA_TOPIC", "employee.profile.updated"),
 		PublicBaseURL: strings.TrimRight(getenv("PUBLIC_BASE_URL", "http://localhost:8081"), "/"),
 	}
+	c.KafkaTLS = os.Getenv("KAFKA_TLS") == "true"
+	c.KafkaUsername = os.Getenv("KAFKA_SASL_USERNAME")
+	c.KafkaPassword = os.Getenv("KAFKA_SASL_PASSWORD")
+	if c.KafkaUsername != "" && !c.KafkaTLS {
+		return c, errors.New("KAFKA_SASL_USERNAME requires KAFKA_TLS=true: the password would be sent in clear text")
+	}
+	c.BlobConnection = os.Getenv("AZURE_STORAGE_CONNECTION_STRING")
+	c.BlobContainer = getenv("AZURE_STORAGE_CONTAINER", "uploads")
+	hops, err := strconv.Atoi(getenv("TRUSTED_PROXY_HOPS", "0"))
+	if err != nil || hops < 0 {
+		return c, errors.New("TRUSTED_PROXY_HOPS must be 0 or a positive integer")
+	}
+	c.TrustedProxyHops = hops
 	if c.DatabaseURL == "" {
 		return c, errors.New("DATABASE_URL is required")
 	}

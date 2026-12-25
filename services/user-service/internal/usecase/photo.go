@@ -2,10 +2,14 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/employee-portal/user-service/internal/domain"
 )
+
+// ErrObjectNotFound is returned when there is no object under a key.
+var ErrObjectNotFound = errors.New("object not found")
 
 // ObjectStorage stores profile photos (local disk, S3, Azure Blob...).
 type ObjectStorage interface {

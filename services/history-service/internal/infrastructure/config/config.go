@@ -19,6 +19,9 @@ type Config struct {
 	JWTSecret      string
 	AllowedOrigins []string
 	KafkaBrokers   string // empty disables the consumer
+	KafkaTLS       bool
+	KafkaUsername  string
+	KafkaPassword  string
 	KafkaTopic     string
 	KafkaGroupID   string
 	RetentionDays  int // history older than this is deleted
@@ -32,6 +35,12 @@ func Load() (Config, error) {
 		KafkaBrokers: os.Getenv("KAFKA_BROKERS"),
 		KafkaTopic:   getenv("KAFKA_TOPIC", "employee.profile.updated"),
 		KafkaGroupID: getenv("KAFKA_GROUP_ID", "history-service"),
+	}
+	c.KafkaTLS = os.Getenv("KAFKA_TLS") == "true"
+	c.KafkaUsername = os.Getenv("KAFKA_SASL_USERNAME")
+	c.KafkaPassword = os.Getenv("KAFKA_SASL_PASSWORD")
+	if c.KafkaUsername != "" && !c.KafkaTLS {
+		return c, errors.New("KAFKA_SASL_USERNAME requires KAFKA_TLS=true: the password would be sent in clear text")
 	}
 	if c.DatabaseURL == "" {
 		return c, errors.New("DATABASE_URL is required")

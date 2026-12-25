@@ -105,7 +105,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 // logLogin records who tried to sign in, from where, and the outcome. The email
 // is masked and the password is never logged.
 func logLogin(c *gin.Context, email string, s *usecase.Session, err error) {
-	ip := c.RemoteIP()
+	ip := clientIP(c)
 	switch {
 	case err == nil:
 		slog.Info("login succeeded", "user_id", s.Identity.UserID, "ip", ip)

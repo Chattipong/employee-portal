@@ -6,15 +6,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// NewRouter wires routes and middleware. photoDir is served read-only at /files.
-func NewRouter(h *ProfileHandler, auth *AuthHandler, verifier TokenVerifier, allowedOrigins []string, photoDir string) *gin.Engine {
+// NewRouter wires routes and middleware. files (may be nil) serves the photos.
+func NewRouter(h *ProfileHandler, auth *AuthHandler, verifier TokenVerifier, allowedOrigins []string, files Files, trustedHops int) *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Recovery(), SecurityHeaders(), RequestLogger(), CORS(allowedOrigins))
+	r.Use(gin.Recovery(), SecurityHeaders(), RequestLogger(), ClientIP(trustedHops), CORS(allowedOrigins))
 
 	r.GET("/healthz", Health)
-	if photoDir != "" {
-		// Public, unguessable keys (uuid); directory listing is disabled.
-		r.Group("/files", noSniff()).StaticFS("/", gin.Dir(photoDir, false))
+	if files != nil {
+		// Public, unguessable keys (uuid).
+		files(r.Group("/files", noSniff()))
 	}
 
 	limited := newRateLimiter(time.Now).limit()

@@ -102,6 +102,10 @@ npm run dev
 - **พอร์ต:** PostgreSQL และ Kafka เปิดเฉพาะ `127.0.0.1`
 - **ก่อนขึ้น production:** ต้องใช้ HTTPS (พร้อม HSTS), เปิด authentication ของ Kafka และแยกผู้ใช้ฐานข้อมูลตาม service
 
+## ขึ้น Azure
+
+ดู [คู่มือ deploy](infrastructure/azure/README.md)
+
 ## คำสั่งที่ใช้บ่อย
 
 ดูสถานะ:

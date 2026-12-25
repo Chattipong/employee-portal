@@ -1,0 +1,89 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+env:
+  RG: employee-portal
+  ACR: acrep23019
+  WEB_APP: web-ep23019
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: test
+    # ข้ามจนกว่าจะรัน infrastructure/azure/github-oidc.sh และตั้งตัวแปรใน GitHub แล้ว
+    if: github.ref == 'refs/heads/main' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push images
+        run: |
+          az acr login -n "$ACR"
+          for s in user catalog history; do
+            docker build -t "$ACR.azurecr.io/$s-service:$GITHUB_SHA" "services/$s-service"
+            docker build -t "$ACR.azurecr.io/$s-migrate:$GITHUB_SHA" -f "services/$s-service/migrate.Dockerfile" "services/$s-service"
+            docker push "$ACR.azurecr.io/$s-service:$GITHUB_SHA"
+            docker push "$ACR.azurecr.io/$s-migrate:$GITHUB_SHA"
+          done
+
+      - name: Run migrations
+        run: |
+          for s in user catalog history; do
+            az containerapp job update -g "$RG" -n "$s-migrate" --image "$ACR.azurecr.io/$s-migrate:$GITHUB_SHA" -o none
+            run=$(az containerapp job start -g "$RG" -n "$s-migrate" --query name -o tsv)
+            status=
+            for i in $(seq 40); do
+              status=$(az containerapp job execution show -g "$RG" -n "$s-migrate" --job-execution-name "$run" --query properties.status -o tsv)
+              case "$status" in Succeeded|Failed) break ;; esac
+              sleep 10
+            done
+            echo "$s-migrate: $status"
+            [ "$status" = Succeeded ]
+          done
+
+      - name: Update services
+        run: |
+          for s in catalog history user; do
+            az containerapp update -g "$RG" -n "$s-service" --image "$ACR.azurecr.io/$s-service:$GITHUB_SHA" -o none
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build and deploy frontend
+        working-directory: frontend
+        run: |
+          url() { echo "https://$(az containerapp show -g "$RG" -n "$1" --query properties.configuration.ingress.fqdn -o tsv)"; }
+          export VITE_USER_API_URL=$(url user-service)
+          export VITE_CATALOG_API_URL=$(url catalog-service)
+          export VITE_HISTORY_API_URL=$(url history-service)
+          npm ci
+          npm run build
+          SWA_CLI_DEPLOYMENT_TOKEN=$(az staticwebapp secrets list -g "$RG" -n "$WEB_APP" --query properties.apiKey -o tsv)
+          echo "::add-mask::$SWA_CLI_DEPLOYMENT_TOKEN"
+          export SWA_CLI_DEPLOYMENT_TOKEN
+          npx -y @azure/static-web-apps-cli@2 deploy dist --env production

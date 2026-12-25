@@ -48,3 +48,12 @@ type Page[T any] struct {
 	Page     int
 	PageSize int
 }
+
+// Kind names a catalog list.
+type Kind string
+
+const (
+	KindSkill      Kind = "skills"
+	KindDepartment Kind = "departments"
+	KindPosition   Kind = "positions"
+)

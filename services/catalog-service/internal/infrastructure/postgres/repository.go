@@ -43,23 +43,13 @@ func (r *Repository) List(ctx context.Context, includeInactive bool) ([]domain.S
 	})
 }
 
-func (r *Repository) ListPage(ctx context.Context, offset, limit int) ([]domain.Skill, int, error) {
-	var total int
-	if err := r.pool.QueryRow(ctx, `SELECT count(*) FROM skills`).Scan(&total); err != nil {
-		return nil, 0, err
-	}
+func (r *Repository) ListPage(ctx context.Context, search string, offset, limit int) ([]domain.Skill, int, error) {
 	// id breaks ties so pages never overlap or skip rows
-	rows, err := r.pool.Query(ctx, `SELECT id, name, COALESCE(description,''), is_active FROM skills
-	  ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2`, offset, limit)
-	if err != nil {
-		return nil, 0, err
-	}
-	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Skill, error) {
-		var s domain.Skill
-		err := row.Scan(&s.ID, &s.Name, &s.Description, &s.IsActive)
-		return s, err
-	})
-	return items, total, err
+	return page(ctx, r, "skills", `id, name, COALESCE(description,''), is_active`, nameOrDescription,
+		func(row pgx.CollectableRow) (s domain.Skill, err error) {
+			err = row.Scan(&s.ID, &s.Name, &s.Description, &s.IsActive)
+			return s, err
+		}, search, offset, limit)
 }
 
 func (r *Repository) Create(ctx context.Context, s *domain.Skill) error {

@@ -10,7 +10,8 @@ import (
 )
 
 type fakeRepo struct {
-	skills []domain.Skill
+	skills    []domain.Skill
+	gotSearch string
 }
 
 func (f *fakeRepo) List(_ context.Context, inc bool) ([]domain.Skill, error) {
@@ -24,10 +25,14 @@ func (f *fakeRepo) List(_ context.Context, inc bool) ([]domain.Skill, error) {
 }
 
 // newest first, like the real repository: the last skill added comes first
-func (f *fakeRepo) ListPage(_ context.Context, offset, limit int) ([]domain.Skill, int, error) {
+func (f *fakeRepo) ListPage(_ context.Context, search string, offset, limit int) ([]domain.Skill, int, error) {
+	f.gotSearch = search
 	var all []domain.Skill
 	for i := len(f.skills) - 1; i >= 0; i-- {
-		all = append(all, f.skills[i])
+		s := f.skills[i]
+		if strings.Contains(strings.ToLower(s.Name+" "+s.Description), strings.ToLower(search)) {
+			all = append(all, s)
+		}
 	}
 	if offset > len(all) {
 		offset = len(all)
@@ -112,20 +117,38 @@ func TestListSkillsPage(t *testing.T) {
 		{ID: "1", Name: "A"}, {ID: "2", Name: "B", IsActive: true}, {ID: "3", Name: "C"}, {ID: "4", Name: "D", IsActive: true}, {ID: "5", Name: "E"},
 	}}
 	uc := NewListSkillsPageUseCase(r)
-	p, err := uc.Execute(context.Background(), 1, 2)
+	p, err := uc.Execute(context.Background(), 1, 2, "")
 	if err != nil || p.Total != 5 || p.Page != 1 || p.PageSize != 2 || len(p.Items) != 2 || p.Items[0].ID != "5" || p.Items[1].ID != "4" {
 		t.Fatalf("page 1 (newest first, inactive included): %+v %v", p, err)
 	}
-	if p, _ = uc.Execute(context.Background(), 3, 2); len(p.Items) != 1 || p.Items[0].ID != "1" {
+	if p, _ = uc.Execute(context.Background(), 3, 2, ""); len(p.Items) != 1 || p.Items[0].ID != "1" {
 		t.Fatalf("last page: %+v", p)
 	}
-	if p, _ = uc.Execute(context.Background(), 9, 2); len(p.Items) != 0 || p.Total != 5 {
+	if p, _ = uc.Execute(context.Background(), 9, 2, ""); len(p.Items) != 0 || p.Total != 5 {
 		t.Fatalf("past the end: %+v", p)
 	}
 	var v *domain.ValidationError
 	for _, c := range [][2]int{{0, 10}, {-1, 10}, {1, 0}, {1, domain.MaxPageSize + 1}} {
-		if _, err := uc.Execute(context.Background(), c[0], c[1]); !errors.As(err, &v) {
+		if _, err := uc.Execute(context.Background(), c[0], c[1], ""); !errors.As(err, &v) {
 			t.Errorf("page=%d size=%d: want a validation error, got %v", c[0], c[1], err)
 		}
+	}
+}
+
+func TestListSkillsPageSearch(t *testing.T) {
+	r := &fakeRepo{skills: []domain.Skill{
+		{ID: "1", Name: "Go", Description: "Backend"}, {ID: "2", Name: "React", Description: "UI"}, {ID: "3", Name: "Django", Description: "Backend"},
+	}}
+	uc := NewListSkillsPageUseCase(r)
+	p, err := uc.Execute(context.Background(), 1, 10, "  backend ")
+	if err != nil || r.gotSearch != "backend" || p.Total != 2 || p.Items[0].ID != "3" || p.Items[1].ID != "1" {
+		t.Fatalf("search is trimmed and filters (newest first): %q %+v %v", r.gotSearch, p, err)
+	}
+	if p, _ = uc.Execute(context.Background(), 1, 10, "zzz"); p.Total != 0 || len(p.Items) != 0 {
+		t.Fatalf("no match: %+v", p)
+	}
+	var v *domain.ValidationError
+	if _, err := uc.Execute(context.Background(), 1, 10, strings.Repeat("a", domain.MaxSearchLen+1)); !errors.As(err, &v) || v.Field != "search" {
+		t.Fatalf("too long: %v", err)
 	}
 }

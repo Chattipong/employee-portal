@@ -23,7 +23,7 @@ type SkillLister interface {
 	Execute(ctx context.Context, includeInactive bool) ([]domain.Skill, error)
 }
 type SkillPageLister interface {
-	Execute(ctx context.Context, page, pageSize int) (*domain.SkillPage, error)
+	Execute(ctx context.Context, page, pageSize int, search string) (*domain.SkillPage, error)
 }
 type SkillCreator interface {
 	Execute(ctx context.Context, name, description string) (*domain.Skill, error)
@@ -101,7 +101,7 @@ func (h *CatalogHandler) ListSkillsPage(c *gin.Context) {
 	if !ok {
 		return
 	}
-	res, err := h.skillPages.Execute(c.Request.Context(), page, size)
+	res, err := h.skillPages.Execute(c.Request.Context(), page, size, c.Query("search"))
 	if err != nil {
 		fail(c, err)
 		return
@@ -203,6 +203,8 @@ func fail(c *gin.Context, err error) {
 		respondError(c, http.StatusBadRequest, invalid.Error())
 	case errors.Is(err, domain.ErrNotFound):
 		respondError(c, http.StatusNotFound, "not found")
+	case errors.Is(err, domain.ErrInUse):
+		respondError(c, http.StatusConflict, domain.ErrInUse.Error())
 	case errors.Is(err, domain.ErrConflict):
 		respondError(c, http.StatusConflict, domain.ErrConflict.Error())
 	default:

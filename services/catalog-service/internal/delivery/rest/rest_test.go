@@ -25,6 +25,7 @@ type stub struct {
 	gotUpdate domain.SkillUpdate
 	creates   int
 	gotPage   [2]int
+	gotSearch string
 }
 
 type ls struct{ *stub }
@@ -38,8 +39,9 @@ func (s ls) Execute(_ context.Context, inc bool) ([]domain.Skill, error) {
 	s.stub.gotInc = inc
 	return []domain.Skill{{ID: sid, Name: "Go", IsActive: true}}, s.err
 }
-func (s sp) Execute(_ context.Context, page, size int) (*domain.SkillPage, error) {
+func (s sp) Execute(_ context.Context, page, size int, search string) (*domain.SkillPage, error) {
 	s.stub.gotPage = [2]int{page, size}
+	s.stub.gotSearch = search
 	return &domain.SkillPage{Items: []domain.Skill{{ID: sid, Name: "Go", IsActive: true}}, Total: 41, Page: page, PageSize: size}, s.err
 }
 func (s cs) Execute(_ context.Context, name, desc string) (*domain.Skill, error) {
@@ -211,6 +213,12 @@ func TestAdminSkillPage(t *testing.T) {
 	}
 	if s.gotPage != [2]int{2, 5} {
 		t.Errorf("use case got %v", s.gotPage)
+	}
+
+	s = &stub{}
+	do(s, "GET", "/api/v1/admin/skills?search=go+lang", "", "admin")
+	if s.gotSearch != "go lang" {
+		t.Errorf("search not passed on: %q", s.gotSearch)
 	}
 
 	s = &stub{}

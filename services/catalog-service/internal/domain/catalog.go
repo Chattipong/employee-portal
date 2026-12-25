@@ -15,6 +15,7 @@ var (
 	ErrNotFound     = errors.New("resource not found")
 	ErrConflict     = errors.New("name already exists")
 	ErrInvalidToken = errors.New("invalid or expired token")
+	ErrInUse        = errors.New("still in use: delete its positions first")
 )
 
 // ValidationError describes a rejected input; the message is safe to show.
@@ -133,6 +134,17 @@ type SkillPage struct {
 	Total    int
 	Page     int
 	PageSize int
+}
+
+const MaxSearchLen = 100
+
+// CleanSearch trims a search text and rejects one that is too long.
+func CleanSearch(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > MaxSearchLen {
+		return "", &ValidationError{"search", fmt.Sprintf("must be at most %d characters", MaxSearchLen)}
+	}
+	return s, nil
 }
 
 // ValidatePaging checks 1-based page and pageSize (1..MaxPageSize).

@@ -55,7 +55,9 @@ func TestOrgAdmin(t *testing.T) {
 	if _, err := uc.UpdatePosition(ctx, "x", domain.SkillUpdate{Name: &empty}); !errors.As(err, &v) || r.positions[0].Name != name {
 		t.Fatalf("blank name must be rejected and change nothing: %v", err)
 	}
-	if _, err := uc.DepartmentPage(ctx, 0, 10); !errors.As(err, &v) {
+	if _, err := uc.DepartmentPage(ctx, 0, 10, ""); !errors.As(err, &v) {
 		t.Fatalf("bad page: %v", err)
 	}
 }
+
+func (f *fakeOrg) Delete(context.Context, domain.Kind, string) error { return nil }

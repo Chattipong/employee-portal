@@ -22,12 +22,16 @@ func NewListSkillsPageUseCase(r domain.SkillRepository) *ListSkillsPageUseCase {
 	return &ListSkillsPageUseCase{skills: r}
 }
 
-// Execute returns every skill, newest first, one page at a time (admin screen).
-func (uc *ListSkillsPageUseCase) Execute(ctx context.Context, page, pageSize int) (*domain.SkillPage, error) {
+// Execute returns the skills matching search (all when empty), newest first, one page at a time (admin screen).
+func (uc *ListSkillsPageUseCase) Execute(ctx context.Context, page, pageSize int, search string) (*domain.SkillPage, error) {
 	if err := domain.ValidatePaging(page, pageSize); err != nil {
 		return nil, err
 	}
-	items, total, err := uc.skills.ListPage(ctx, (page-1)*pageSize, pageSize)
+	search, err := domain.CleanSearch(search)
+	if err != nil {
+		return nil, err
+	}
+	items, total, err := uc.skills.ListPage(ctx, search, (page-1)*pageSize, pageSize)
 	if err != nil {
 		return nil, err
 	}

@@ -10,8 +10,9 @@ import (
 )
 
 type OrgAdmin interface {
-	DepartmentPage(ctx context.Context, page, pageSize int) (*domain.Page[domain.Department], error)
-	PositionPage(ctx context.Context, page, pageSize int) (*domain.Page[domain.Position], error)
+	Delete(ctx context.Context, kind domain.Kind, id string) error
+	DepartmentPage(ctx context.Context, page, pageSize int, search string) (*domain.Page[domain.Department], error)
+	PositionPage(ctx context.Context, page, pageSize int, search string) (*domain.Page[domain.Position], error)
 	CreateDepartment(ctx context.Context, name, description string) (*domain.Department, error)
 	CreatePosition(ctx context.Context, departmentID, name, description string) (*domain.Position, error)
 	UpdateDepartment(ctx context.Context, id string, in domain.SkillUpdate) (*domain.Department, error)
@@ -61,7 +62,7 @@ func (h *CatalogHandler) ListDepartmentsPage(c *gin.Context) {
 	if !ok {
 		return
 	}
-	res, err := h.org.DepartmentPage(c.Request.Context(), page, size)
+	res, err := h.org.DepartmentPage(c.Request.Context(), page, size, c.Query("search"))
 	if err != nil {
 		fail(c, err)
 		return
@@ -74,7 +75,7 @@ func (h *CatalogHandler) ListPositionsPage(c *gin.Context) {
 	if !ok {
 		return
 	}
-	res, err := h.org.PositionPage(c.Request.Context(), page, size)
+	res, err := h.org.PositionPage(c.Request.Context(), page, size, c.Query("search"))
 	if err != nil {
 		fail(c, err)
 		return
@@ -139,4 +140,15 @@ func (h *CatalogHandler) UpdatePosition(c *gin.Context) {
 		return
 	}
 	reply(c, http.StatusOK, toPositions([]domain.Position{*p})[0], nil)
+}
+
+// Delete handles DELETE for one kind; param is the name of the id in the path.
+func (h *CatalogHandler) Delete(kind domain.Kind, param string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, ok := pathID(c, param)
+		if !ok {
+			return
+		}
+		reply(c, http.StatusOK, nil, h.org.Delete(c.Request.Context(), kind, id))
+	}
 }

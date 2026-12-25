@@ -16,22 +16,30 @@ func NewOrgAdminUseCase(r domain.OrgRepository, ids IDGenerator) *OrgAdminUseCas
 	return &OrgAdminUseCase{org: r, ids: ids}
 }
 
-func (uc *OrgAdminUseCase) DepartmentPage(ctx context.Context, page, pageSize int) (*domain.Page[domain.Department], error) {
+func (uc *OrgAdminUseCase) DepartmentPage(ctx context.Context, page, pageSize int, search string) (*domain.Page[domain.Department], error) {
 	if err := domain.ValidatePaging(page, pageSize); err != nil {
 		return nil, err
 	}
-	items, total, err := uc.org.PageDepartments(ctx, (page-1)*pageSize, pageSize)
+	search, err := domain.CleanSearch(search)
+	if err != nil {
+		return nil, err
+	}
+	items, total, err := uc.org.PageDepartments(ctx, search, (page-1)*pageSize, pageSize)
 	if err != nil {
 		return nil, err
 	}
 	return &domain.Page[domain.Department]{Items: items, Total: total, Page: page, PageSize: pageSize}, nil
 }
 
-func (uc *OrgAdminUseCase) PositionPage(ctx context.Context, page, pageSize int) (*domain.Page[domain.Position], error) {
+func (uc *OrgAdminUseCase) PositionPage(ctx context.Context, page, pageSize int, search string) (*domain.Page[domain.Position], error) {
 	if err := domain.ValidatePaging(page, pageSize); err != nil {
 		return nil, err
 	}
-	items, total, err := uc.org.PagePositions(ctx, (page-1)*pageSize, pageSize)
+	search, err := domain.CleanSearch(search)
+	if err != nil {
+		return nil, err
+	}
+	items, total, err := uc.org.PagePositions(ctx, search, (page-1)*pageSize, pageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -72,4 +80,10 @@ func (uc *OrgAdminUseCase) UpdatePosition(ctx context.Context, id string, in dom
 		return nil, err
 	}
 	return uc.org.UpdatePosition(ctx, id, func(p *domain.Position) error { return p.Apply(in) })
+}
+
+// Delete removes a catalog entry. Profiles live in another service, so an entry
+// someone holds can be deleted; their profile then no longer shows it.
+func (uc *OrgAdminUseCase) Delete(ctx context.Context, kind domain.Kind, id string) error {
+	return uc.org.Delete(ctx, kind, id)
 }

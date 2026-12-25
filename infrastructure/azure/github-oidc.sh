@@ -11,7 +11,7 @@ az role assignment create --assignee-object-id "$PRINCIPAL" --assignee-principal
   --role Contributor --scope "$(az group show -n $RG --query id -o tsv)" -o none
 az identity federated-credential create -g $RG --identity-name $NAME -n github-main \
   --issuer https://token.actions.githubusercontent.com \
-  --subject "repo:$REPO:ref:refs/heads/main" --audiences api://AzureADTokenExchange -o none
+  --subject "repo:Chattipong@46434126/employee-portal@1509793646:ref:refs/heads/main" --audiences api://AzureADTokenExchange -o none
 
 echo
 echo "เพิ่ม 3 ค่านี้ที่ https://github.com/$REPO/settings/variables/actions (แท็บ Variables)"
